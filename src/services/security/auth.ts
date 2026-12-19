@@ -416,7 +416,7 @@ export async function authenticate(username: string, password: string): Promise<
             username: metaUsername.trim().toLowerCase(),
             email,
             displayName: metaDisplay,
-            role: 'admin',
+            role: 'staff',
             totpEnabled: false,
             backupCodes: [],
             createdAt: nowIso(),
@@ -430,6 +430,13 @@ export async function authenticate(username: string, password: string): Promise<
           }
         }
         if (user) {
+          if (!user.isActive) {
+            await supabase.auth.signOut();
+            return {
+              status: 'invalid',
+              message: 'This account has been deactivated. Contact your administrator.',
+            };
+          }
           if (user.wrappedKey && user.keySalt) {
             try { setWorkspaceKey(await unwrapWorkspaceKey(user.wrappedKey, password, user.keySalt)); }
             catch { return { status: 'invalid', message: 'Could not unlock workspace key. Check password.' }; }
