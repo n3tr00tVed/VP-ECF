@@ -257,11 +257,14 @@ async function persistUser(input: CreateUserInput, existingId?: string): Promise
   // cannot obtain the key without an administrator.
   let dek = getWorkspaceKey();
   if (!dek) {
-    if ((await loadUsers()).length > 0) {
+    if (!supabase && (await loadUsers()).length > 0) {
+      // Local mode: only an administrator can add accounts to an existing workspace.
       throw new Error(
         'Accounts are created by an administrator. Ask your administrator to add you.'
       );
     }
+    // Supabase mode: each account gets a workspace key wrapped under its own
+    // password. (Data is isolated per account by RLS / owner_id.)
     dek = generateWorkspaceKey();
     setWorkspaceKey(dek);
   }
