@@ -39,25 +39,19 @@ function setCell(
   return cell;
 }
 
-function classesOf(rows: RowContext[]): string {
-  const classes = [...new Set(rows.map(r => r.className).filter(Boolean))].sort((a, b) =>
-    a.localeCompare(b, undefined, { numeric: true })
-  );
-  return classes.join('/');
-}
-
 export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: FieldMeta): Promise<Blob> {
   const workbook = new ExcelJS.Workbook();
 
-  // Group by room (preserve order).
-  const rooms = new Map<string, { roomName: string; block: string; students: RowContext[] }>();
+  // Group by class (separate sheet per class). Keep class order stable.
+  const groups = new Map<string, { className: string; students: RowContext[] }>();
   for (const row of rows) {
-    let room = rooms.get(row.room);
-    if (!room) {
-      room = { roomName: row.room, block: row.block, students: [] };
-      rooms.set(row.room, room);
+    const key = row.className?.trim() || 'Unassigned';
+    let g = groups.get(key);
+    if (!g) {
+      g = { className: key, students: [] };
+      groups.set(key, g);
     }
-    room.students.push(row);
+    g.students.push(row);
   }
 
   const instName = institutionDisplayName(meta.settings.institutionName);
@@ -66,9 +60,10 @@ export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: Fie
   const dateStr = formatDate(meta.exam.date);
   const timeStr = meta.exam.startTime ? to12Hour(meta.exam.startTime) : '';
 
-  for (const room of rooms.values()) {
-    const sheetName = sanitizeSpreadsheetValue(room.roomName).replace(/[\\/*?:[\]]/g, '-').slice(0, 31) || 'Attendance';
+  for (const group of groups.values()) {
+    const sheetName = sanitizeSpreadsheetValue(group.className).replace(/[\\/*?:[\]]/g, '-').slice(0, 31) || 'Attendance';
     const sheet = workbook.addWorksheet(sheetName);
+    const roomNames = [...new Set(group.students.map((s) => s.room).filter(Boolean))].join(', ');
 
     // Column widths (match format)
     sheet.getColumn(1).width = 8;   // Sr No
@@ -94,13 +89,13 @@ export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: Fie
     // Row 5
     setCell(sheet, 5, 1, `Examination: ${examName}`);
     setCell(sheet, 5, 4, 'Year-Course-Master: ');
-    setCell(sheet, 5, 5, classesOf(room.students));
+    setCell(sheet, 5, 5, group.className);
 
     // Row 6
     const dateTime = timeStr ? `Date: ${dateStr}  Time: ${timeStr}` : `Date: ${dateStr}  Time: `;
     setCell(sheet, 6, 1, dateTime);
     setCell(sheet, 6, 4, 'Examination Block No:');
-    setCell(sheet, 6, 5, room.roomName);
+    setCell(sheet, 6, 5, roomNames || '-');
 
     // Row 7
     setCell(sheet, 7, 1, 'Name of Subject: ');
@@ -117,10 +112,10 @@ export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: Fie
     sheet.getRow(9).height = 28;
 
     // Data rows: at least 40 slots (as per format), or more if needed
-    const slotCount = Math.max(40, room.students.length);
+    const slotCount = Math.max(40, group.students.length);
     for (let i = 0; i < slotCount; i++) {
       const r = 10 + i;
-      const student = room.students[i];
+      const student = group.students[i];
       setCell(sheet, r, 1, i + 1, { center: true, border: true });
       setCell(sheet, r, 2, student?.registerNumber ?? '', { center: true, border: true });
       setCell(sheet, r, 3, '', { center: true, border: true });

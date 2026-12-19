@@ -131,12 +131,15 @@ async function fetchSupabaseRecord<T>(store: StoreName, id: string): Promise<T |
   return JSON.parse(text) as T;
 }
 
+const UPSERT_BATCH_SIZE = 100;
+
 async function putSupabaseRecord(store: StoreName, value: unknown): Promise<string> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Workspace database is not configured.');
   const ownerId = await requireOwnerId();
   const key = requireWorkspaceKey();
-  const id = (value as { id: string }).id;
+  const id = String((value as { id: string }).id ?? '').trim();
+  if (!id) throw new Error('Record is missing a valid id.');
   const { iv, ciphertext } = await encryptString(JSON.stringify(value), key);
   const { error } = await supabase
     .from('app_records')
@@ -146,6 +149,39 @@ async function putSupabaseRecord(store: StoreName, value: unknown): Promise<stri
     );
   if (error) throw new Error(`Could not save the record: ${error.message}`);
   return id;
+}
+
+async function putSupabaseMany(store: StoreName, values: unknown[]): Promise<void> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Workspace database is not configured.');
+  const ownerId = await requireOwnerId();
+  const key = requireWorkspaceKey();
+  const now = new Date().toISOString();
+
+  const rows = await Promise.all(
+    values.map(async (value) => {
+      const id = String((value as { id: string }).id ?? '').trim();
+      if (!id) throw new Error('Record is missing a valid id.');
+      const { iv, ciphertext } = await encryptString(JSON.stringify(value), key);
+      return { owner_id: ownerId, store, id, payload: ciphertext, iv, updated_at: now };
+    })
+  );
+
+  for (let i = 0; i < rows.length; i += UPSERT_BATCH_SIZE) {
+    const chunk = rows.slice(i, i + UPSERT_BATCH_SIZE);
+    const { error } = await supabase
+      .from('app_records')
+      .upsert(chunk, { onConflict: 'owner_id,store,id' });
+    if (error) throw new Error(`Could not save records: ${error.message}`);
+  }
+}
+
+export async function checkDatabaseHealth(): Promise<{ ok: boolean; mode: 'supabase' | 'memory'; error?: string }> {
+  const supabase = getSupabase();
+  if (!supabase) return { ok: true, mode: 'memory' };
+  const { error } = await supabase.from('app_records').select('id', { count: 'exact', head: true });
+  if (error) return { ok: false, mode: 'supabase', error: error.message };
+  return { ok: true, mode: 'supabase' };
 }
 
 function matchesIndex<T>(record: T, store: StoreName, index: string, key: IDBValidKey): boolean {
@@ -212,7 +248,7 @@ export async function putMany<T extends StoreName>(
 ): Promise<void> {
   if (values.length === 0) return;
   if (useSupabaseRecords(store)) {
-    for (const value of values) await putSupabaseRecord(store, value);
+    await putSupabaseMany(store, values);
     return;
   }
   ensureMemoryDefaults();
@@ -342,31 +378,54 @@ export async function resetDatabase(): Promise<void> {
   // Clear server-side workspace data when Supabase is configured - delete everything.
   const supabase = getSupabase();
   if (supabase) {
-    const { data: sessionData } = await supabase.auth.getSession();
-    const uid = sessionData.session?.user?.id;
+    let uid: string | undefined;
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      uid = sessionData.session?.user?.id;
+    } catch {
+      uid = undefined;
+    }
 
-    // Delete storage files (best effort)
+    // Delete storage files (best effort, never block reset)
     try {
       const prefix = uid ? `${uid}` : '';
       const { data: files } = await supabase.storage.from('workspace-files').list(prefix, { limit: 1000 });
-      if (files && files.length > 0) {
-        const paths = files.map((f: any) => prefix ? `${prefix}/${f.name}` : f.name);
-        await supabase.storage.from('workspace-files').remove(paths);
-      }
+      const paths = (files ?? [])
+        .filter((f: any) => f && f.name && !f.name.endsWith('/'))
+        .map((f: any) => prefix ? `${prefix}/${f.name}` : f.name);
+      if (paths.length > 0) await supabase.storage.from('workspace-files').remove(paths);
     } catch {
       // best effort
     }
 
-    // Delete records (owner-scoped if session exists)
-    let recordsQuery = supabase.from('app_records').delete().not('id', 'is', null);
-    if (uid) recordsQuery = recordsQuery.eq('owner_id', uid);
-    const { error: recordsError } = await recordsQuery;
+    // Delete records (supports both 2A owner-scoped and basic schema)
+    let recordsError: any = null;
+    if (uid) {
+      const res = await supabase.from('app_records').delete().eq('owner_id', uid);
+      recordsError = res.error;
+      if (recordsError) {
+        const fallback = await supabase.from('app_records').delete().not('id', 'is', null);
+        recordsError = fallback.error;
+      }
+    } else {
+      const res = await supabase.from('app_records').delete().not('id', 'is', null);
+      recordsError = res.error;
+    }
     if (recordsError) throw new Error(`Could not reset workspace data: ${recordsError.message}`);
 
-    // Delete own profile row
-    let usersQuery = supabase.from('app_users').delete().not('id', 'is', null);
-    if (uid) usersQuery = usersQuery.eq('id', uid);
-    const { error: usersError } = await usersQuery;
+    // Delete profile row(s)
+    let usersError: any = null;
+    if (uid) {
+      const res = await supabase.from('app_users').delete().eq('id', uid);
+      usersError = res.error;
+      if (usersError) {
+        const fallback = await supabase.from('app_users').delete().not('id', 'is', null);
+        usersError = fallback.error;
+      }
+    } else {
+      const res = await supabase.from('app_users').delete().not('id', 'is', null);
+      usersError = res.error;
+    }
     if (usersError) throw new Error(`Could not reset accounts: ${usersError.message}`);
   }
 }
