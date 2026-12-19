@@ -17,13 +17,13 @@ import { decryptWithWorkspaceKey, encryptWithWorkspaceKey, hasWorkspaceKey } fro
 
 interface AppUserRow {
   id: string;
-  /** Plaintext profile columns (also created by the auth trigger) so accounts are visible in Supabase. */
-  email: string | null;
-  username: string | null;
-  display_name: string | null;
-  mobile_number: string | null;
-  username_hash: string;
-  email_hash: string;
+  /* Legacy plaintext columns (may exist on older databases; never written). */
+  email?: string | null;
+  username?: string | null;
+  display_name?: string | null;
+  mobile_number?: string | null;
+  username_hash: string | null;
+  email_hash: string | null;
   mobile_hash: string | null;
   username_enc: string | null;
   email_enc: string | null;
@@ -81,10 +81,6 @@ async function decryptField(text: string | null): Promise<string | null> {
 async function userToRow(user: User): Promise<AppUserRow> {
   return {
     id: user.id,
-    email: user.email.trim().toLowerCase(),
-    username: user.username.trim().toLowerCase(),
-    display_name: user.displayName,
-    mobile_number: user.mobileNumber ?? null,
     username_hash: await sha512Hex(user.username.trim().toLowerCase()),
     email_hash: await sha512Hex(user.email.trim().toLowerCase()),
     mobile_hash: user.mobileNumber ? await sha512Hex(user.mobileNumber.trim()) : null,
@@ -129,10 +125,11 @@ async function rowToUser(row: AppUserRow): Promise<User> {
     id: row.id,
     // Pre-login (locked) rows expose empty profile fields; the auth service
     // reloads the decrypted user after unlocking with the password.
-    username: row.username ?? username ?? '',
-    email: row.email ?? email ?? '',
-    mobileNumber: row.mobile_number ?? mobile ?? undefined,
-    displayName: row.display_name ?? displayName ?? '',
+    // Profile fields come exclusively from the encrypted columns.
+    username: username ?? '',
+    email: email ?? '',
+    mobileNumber: mobile ?? undefined,
+    displayName: displayName ?? '',
     role: row.role,
     passwordSalt: row.password_salt ?? undefined,
     passwordHash: row.password_hash ?? undefined,

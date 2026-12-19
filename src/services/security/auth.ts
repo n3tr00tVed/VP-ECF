@@ -450,6 +450,35 @@ export async function authenticate(username: string, password: string): Promise<
               await saveUserRecord(user);
             } catch { /* best effort */ }
           }
+          // Reload now that the workspace key is unlocked: encrypted profile
+          // fields (name, email, username, mobile) are only readable with it.
+          const refreshed = await loadUserById(uid);
+          if (refreshed) user = refreshed;
+
+          // Repair/complete the profile if the row was created by the DB
+          // trigger and never populated by the client.
+          if (!user.email || !user.username || !user.displayName) {
+            const meta = (authUser?.user_metadata ?? {}) as Record<string, unknown>;
+            const fallbackUsername =
+              (typeof meta.username === 'string' && meta.username) ||
+              email.split('@')[0] ||
+              'user';
+            const fallbackDisplay =
+              (typeof meta.display_name === 'string' && meta.display_name) || fallbackUsername;
+            user = {
+              ...user,
+              email: user.email || email,
+              username: user.username || fallbackUsername.trim().toLowerCase(),
+              displayName: user.displayName || fallbackDisplay,
+              updatedAt: nowIso(),
+            };
+            try {
+              await saveUserRecord(user);
+            } catch {
+              // Best effort; login continues with the in-memory profile.
+            }
+          }
+
           // Backfill credential metadata (salt, hash, KDF, iterations) if the
           // profile row was created by the DB trigger or predates this code.
           if (
