@@ -78,3 +78,6 @@ src/**/*.test.tsx
 
 # Paper/docs (kept on disk, not part of the project)
 /technical_paper.docx
+
+# Supabase schema (local only)
+/supabase/schema.sql
