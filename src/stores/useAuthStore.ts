@@ -133,22 +133,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     try {
       const outcome = await authenticate(username, password);
       if (outcome.status === 'ok') {
-        if (!outcome.user.totpEnabled) {
-          set({
-            pendingEnrollmentUserId: outcome.user.id,
-            pendingUsername: outcome.user.username,
-            loading: false,
-            error: null,
-          });
-          return false;
-        }
         await logAudit({
           userId: outcome.user.id,
           action: 'login',
           entityType: 'user',
           entityId: outcome.user.id,
         });
-        set({ user: outcome.user, isAuthenticated: true, loading: false, error: null });
+        set({ user: outcome.user, isAuthenticated: true, loading: false, error: null, requires2FA: false, pendingUserId: null, pendingUsername: null, pendingEnrollmentUserId: null });
         // Load the user's settings from Supabase (encrypted per-user) into the settings store.
         void useSettingsStore.getState().loadUserSettings(outcome.user.id);
         return true;
@@ -326,8 +317,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (user) {
       void logAudit({ userId: user.id, action: 'logout', entityType: 'user', entityId: user.id });
     }
-    const supabase = getSupabase();
-    if (supabase) void supabase.auth.signOut();
+    void getSupabase()?.auth.signOut();
     clearWorkspaceKey();
     useSettingsStore.getState().clearUserSettings();
     set({

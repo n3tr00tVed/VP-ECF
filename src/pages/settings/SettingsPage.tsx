@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
+import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { Copy, Download, RefreshCw, ShieldCheck, Upload, UserPlus } from 'lucide-react';
 
@@ -118,6 +119,7 @@ const AUDIT_COLUMNS: TableColumn<AuditLog>[] = [
 ];
 
 export function SettingsPage() {
+  const navigate = useNavigate();
   const { active, setActive } = useTabs('general');
 
   const settings = useSettingsStore(state => state.settings);
@@ -545,9 +547,9 @@ export function SettingsPage() {
     setResetting(true);
     try {
       await resetLocalData();
-      await logAudit({ userId, action: 'delete', entityType: 'localDatabase', entityId: 'all' });
       notify.success('Workspace reset', 'All workspace data and accounts were removed.');
       logout();
+      navigate('/welcome', { replace: true });
     } catch (error) {
       notify.error('Reset failed', toErrorMessage(error));
     } finally {

@@ -335,31 +335,38 @@ export async function updateSettings(patch: Partial<AppSettings>): Promise<AppSe
 }
 
 export async function resetDatabase(): Promise<void> {
-  // Clear in-memory fallback (no IndexedDB), preserving generated documents.
-  const preservedDocuments = memoryDb.get(STORES.DOCUMENTS);
+  // Clear in-memory fallback (no IndexedDB) - delete everything.
   memoryDb.clear();
-  if (preservedDocuments) {
-    memoryDb.set(STORES.DOCUMENTS, preservedDocuments);
-  }
   ensureMemoryDefaults();
 
-  // Clear server-side workspace data when Supabase is configured, preserving generated documents.
-  try {
-    const supabase = getSupabase();
-    if (supabase) {
-      const { error: recordsError } = await supabase
-        .from('app_records')
-        .delete()
-        .neq('store', STORES.DOCUMENTS)
-        .not('id', 'is', null);
-      if (recordsError) throw new Error(`Could not reset workspace data: ${recordsError.message}`);
-      const { error: usersError } = await supabase
-        .from('app_users')
-        .delete()
-        .not('id', 'is', null);
-      if (usersError) throw new Error(`Could not reset accounts: ${usersError.message}`);
+  // Clear server-side workspace data when Supabase is configured - delete everything.
+  const supabase = getSupabase();
+  if (supabase) {
+    const { data: sessionData } = await supabase.auth.getSession();
+    const uid = sessionData.session?.user?.id;
+
+    // Delete storage files (best effort)
+    try {
+      const prefix = uid ? `${uid}` : '';
+      const { data: files } = await supabase.storage.from('workspace-files').list(prefix, { limit: 1000 });
+      if (files && files.length > 0) {
+        const paths = files.map((f: any) => prefix ? `${prefix}/${f.name}` : f.name);
+        await supabase.storage.from('workspace-files').remove(paths);
+      }
+    } catch {
+      // best effort
     }
-  } catch {
-    // Supabase not configured or unavailable — in-memory state is already cleared.
+
+    // Delete records (owner-scoped if session exists)
+    let recordsQuery = supabase.from('app_records').delete().not('id', 'is', null);
+    if (uid) recordsQuery = recordsQuery.eq('owner_id', uid);
+    const { error: recordsError } = await recordsQuery;
+    if (recordsError) throw new Error(`Could not reset workspace data: ${recordsError.message}`);
+
+    // Delete own profile row
+    let usersQuery = supabase.from('app_users').delete().not('id', 'is', null);
+    if (uid) usersQuery = usersQuery.eq('id', uid);
+    const { error: usersError } = await usersQuery;
+    if (usersError) throw new Error(`Could not reset accounts: ${usersError.message}`);
   }
 }

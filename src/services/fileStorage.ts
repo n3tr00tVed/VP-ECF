@@ -30,19 +30,29 @@ export function buildStoragePath(prefix: string, fileName: string): string {
   return `${safePrefix}/${stamp}-${safeName}`;
 }
 
+async function scopedStoragePath(path: string): Promise<string> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('File storage is not configured.');
+  const { data } = await supabase.auth.getSession();
+  const uid = data.session?.user?.id;
+  if (!uid) return path;
+  return path.startsWith(`${uid}/`) ? path : `${uid}/${path}`;
+}
+
 export async function uploadFileToStorage(path: string, blob: Blob): Promise<string> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('File storage is not configured.');
   const key = getWorkspaceKey();
   if (!key) throw new Error('Workspace is locked. Sign in before uploading files.');
+  const scopedPath = await scopedStoragePath(path);
   const payload = await encryptBlobForStorage(blob, key);
-  const { error } = await supabase.storage.from(WORKSPACE_FILES_BUCKET).upload(path, payload, {
+  const { error } = await supabase.storage.from(WORKSPACE_FILES_BUCKET).upload(scopedPath, payload, {
     upsert: true,
     contentType: 'application/octet-stream',
     cacheControl: '3600',
   });
   if (error) throw new Error(`Could not upload file to storage: ${error.message}`);
-  return path;
+  return scopedPath;
 }
 
 export async function downloadFileFromStorage(path: string): Promise<Blob> {

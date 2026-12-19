@@ -77,10 +77,7 @@ export async function hasUsers(): Promise<boolean> {
   const supabase = getSupabase();
   if (supabase) {
     const { data } = await supabase.auth.getSession();
-    if (!data.session) {
-      // Can't query protected table before login; don't block registration.
-      return false;
-    }
+    if (!data.session) return false; // allow first registration; RLS blocks anonymous reads
   }
   const users = await loadUsers();
   return users.length > 0;
@@ -160,8 +157,6 @@ async function persistUser(input: CreateUserInput, existingId?: string): Promise
   const timestamp = nowIso();
   const supabase = getSupabase();
   let id = existingId ?? newId();
-
-  // 2A (Supabase Auth): create auth user first so RLS (auth.uid()) works.
   if (supabase) {
     const { data, error } = await supabase.auth.signUp({
       email: normalizeEmailAddress(input.email),
@@ -170,18 +165,14 @@ async function persistUser(input: CreateUserInput, existingId?: string): Promise
     });
     if (error) throw new Error(error.message || 'Could not register account in Supabase.');
     if (data.user?.id) id = data.user.id;
-    // If email confirmation is enabled, there may be no session yet.
     if (!data.session) {
       const { error: signInErr } = await supabase.auth.signInWithPassword({
         email: normalizeEmailAddress(input.email),
         password: input.password,
       });
-      if (signInErr) {
-        throw new Error('Account created in Supabase Auth, but no session is active. Disable email confirmation in Supabase Auth settings, then try again.');
-      }
+      if (signInErr) throw new Error('Account created but no active session. Disable email confirmation in Supabase Auth (or confirm email), then sign in.');
     }
   }
-
   const user: User = {
     id,
     username: input.username.trim().toLowerCase(),
@@ -323,9 +314,8 @@ export async function authenticate(username: string, password: string): Promise<
   const supabase = getSupabase();
   if (supabase) {
     const identifier = username.trim();
-    const email = identifier.includes('@') ? normalizeEmailAddress(identifier) : null;
-    // 2A: Supabase Auth session is required for RLS-protected tables.
-    if (email) {
+    if (identifier.includes('@')) {
+      const email = normalizeEmailAddress(identifier);
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) return { status: 'invalid', message: error.message || 'Incorrect email or password.' };
       const { data: sessionData } = await supabase.auth.getSession();
@@ -334,11 +324,8 @@ export async function authenticate(username: string, password: string): Promise<
         const user = await loadUserById(uid);
         if (user) {
           if (user.wrappedKey && user.keySalt) {
-            try {
-              setWorkspaceKey(await unwrapWorkspaceKey(user.wrappedKey, password, user.keySalt));
-            } catch {
-              return { status: 'invalid', message: 'Could not unlock the workspace key. Check your password or account key data.' };
-            }
+            try { setWorkspaceKey(await unwrapWorkspaceKey(user.wrappedKey, password, user.keySalt)); }
+            catch { return { status: 'invalid', message: 'Could not unlock workspace key. Check password.' }; }
           } else {
             const dek = getWorkspaceKey() ?? generateWorkspaceKey();
             setWorkspaceKey(dek);
@@ -355,7 +342,6 @@ export async function authenticate(username: string, password: string): Promise<
     }
     return { status: 'invalid', message: 'Use your email address to sign in when Supabase is enabled.' };
   }
-
   const lockedUntil = isLocked(username);
   if (lockedUntil) {
     await Promise.resolve();
