@@ -257,7 +257,7 @@ function ProductPreview() {
           <span className="h-2.5 w-2.5 rounded-full bg-amber-400" aria-hidden="true" />
           <span className="h-2.5 w-2.5 rounded-full bg-emerald-500" aria-hidden="true" />
           <span className="ml-3 truncate rounded bg-white px-2 py-0.5 text-[10px] text-slate-500 ring-1 ring-slate-200 sm:text-[11px]">
-            Vidyalankar Polytechnic · {activeTab.toLowerCase()}
+            ECF · Exam Cell Flow · {activeTab.toLowerCase()}
           </span>
         </div>
 
@@ -265,9 +265,9 @@ function ProductPreview() {
           <div className="hidden border-r border-slate-200 bg-slate-50/70 p-3 sm:block">
             <div className="mb-4 flex items-center gap-2 px-2">
               <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#009846] text-[9px] font-bold text-white">
-                VP
+                ECF
               </span>
-              <span className="text-[10px] font-semibold text-slate-700">Exam Cell</span>
+              <span className="text-[10px] font-semibold text-slate-700">Exam Cell Flow</span>
             </div>
             {PREVIEW_TABS.map(item => (
               <button
@@ -433,12 +433,13 @@ export function LandingPage() {
         <div className="mx-auto flex h-16 w-full max-w-7xl items-center gap-3 px-4 sm:px-6 lg:px-8">
           <Link
             to="/welcome"
-            aria-label="Vidyalankar Polytechnic Exam Cell home"
+            aria-label="ECF Exam Cell Flow home"
             className="flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500 focus-visible:ring-offset-2"
           >
             <LandingBrandMark />
-            <span className="truncate text-sm font-bold tracking-tight text-slate-900">
-              Vidyalankar Polytechnic
+            <span className="min-w-0 leading-tight">
+              <span className="block truncate text-sm font-bold tracking-tight text-slate-900">ECF</span>
+              <span className="block truncate text-[11px] font-medium text-slate-500">Exam Cell Flow</span>
             </span>
           </Link>
 

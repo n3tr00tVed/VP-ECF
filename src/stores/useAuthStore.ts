@@ -326,6 +326,8 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (user) {
       void logAudit({ userId: user.id, action: 'logout', entityType: 'user', entityId: user.id });
     }
+    const supabase = getSupabase();
+    if (supabase) void supabase.auth.signOut();
     clearWorkspaceKey();
     useSettingsStore.getState().clearUserSettings();
     set({

@@ -89,6 +89,20 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   const hasTemplates = (templatesAsync.data ?? []).length > 0;
 
   useEffect(() => {
+    if (open) {
+      templatesAsync.reload();
+      roomsAsync.reload();
+    }
+  }, [open]);
+
+  // If templates already exist, skip format upload step automatically.
+  useEffect(() => {
+    if (open && hasTemplates && step === 'formats' && formatFiles.length === 0) {
+      setStep('rooms');
+    }
+  }, [open, hasTemplates, step, formatFiles.length]);
+
+  useEffect(() => {
     if (!open) return;
     setStep('upload');
     setBusy(false);

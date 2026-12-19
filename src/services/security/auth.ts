@@ -9,6 +9,7 @@
  */
 
 import { getSettings } from '@/services/db';
+import { getSupabase } from '@/services/supabase';
 import {
   loadUserByEmail,
   loadUserById,
@@ -73,6 +74,14 @@ export type AuthOutcome =
   | { status: 'locked'; message: string };
 
 export async function hasUsers(): Promise<boolean> {
+  const supabase = getSupabase();
+  if (supabase) {
+    const { data } = await supabase.auth.getSession();
+    if (!data.session) {
+      // Can't query protected table before login; don't block registration.
+      return false;
+    }
+  }
   const users = await loadUsers();
   return users.length > 0;
 }
@@ -149,8 +158,32 @@ async function persistUser(input: CreateUserInput, existingId?: string): Promise
   validateNewAccount(input);
   const password = await hashPassword(input.password);
   const timestamp = nowIso();
+  const supabase = getSupabase();
+  let id = existingId ?? newId();
+
+  // 2A (Supabase Auth): create auth user first so RLS (auth.uid()) works.
+  if (supabase) {
+    const { data, error } = await supabase.auth.signUp({
+      email: normalizeEmailAddress(input.email),
+      password: input.password,
+      options: { data: { username: input.username.trim().toLowerCase(), display_name: input.displayName.trim() } },
+    });
+    if (error) throw new Error(error.message || 'Could not register account in Supabase.');
+    if (data.user?.id) id = data.user.id;
+    // If email confirmation is enabled, there may be no session yet.
+    if (!data.session) {
+      const { error: signInErr } = await supabase.auth.signInWithPassword({
+        email: normalizeEmailAddress(input.email),
+        password: input.password,
+      });
+      if (signInErr) {
+        throw new Error('Account created in Supabase Auth, but no session is active. Disable email confirmation in Supabase Auth settings, then try again.');
+      }
+    }
+  }
+
   const user: User = {
-    id: existingId ?? newId(),
+    id,
     username: input.username.trim().toLowerCase(),
     email: normalizeEmailAddress(input.email),
     mobileNumber: normalizeMobileNumber(input.mobileNumber),
@@ -287,6 +320,42 @@ export interface SecondFactorResult {
 }
 
 export async function authenticate(username: string, password: string): Promise<AuthOutcome> {
+  const supabase = getSupabase();
+  if (supabase) {
+    const identifier = username.trim();
+    const email = identifier.includes('@') ? normalizeEmailAddress(identifier) : null;
+    // 2A: Supabase Auth session is required for RLS-protected tables.
+    if (email) {
+      const { error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) return { status: 'invalid', message: error.message || 'Incorrect email or password.' };
+      const { data: sessionData } = await supabase.auth.getSession();
+      const uid = sessionData.session?.user?.id;
+      if (uid) {
+        const user = await loadUserById(uid);
+        if (user) {
+          if (user.wrappedKey && user.keySalt) {
+            try {
+              setWorkspaceKey(await unwrapWorkspaceKey(user.wrappedKey, password, user.keySalt));
+            } catch {
+              return { status: 'invalid', message: 'Could not unlock the workspace key. Check your password or account key data.' };
+            }
+          } else {
+            const dek = getWorkspaceKey() ?? generateWorkspaceKey();
+            setWorkspaceKey(dek);
+            try {
+              const keySalt = toBase64(randomBytes(16));
+              await saveUserRecord({ ...user, keySalt, wrappedKey: await wrapWorkspaceKey(dek, password, keySalt), updatedAt: nowIso() });
+            } catch { /* best effort */ }
+          }
+          await recordLogin(user.id);
+          return { status: 'ok', user };
+        }
+      }
+      return { status: 'invalid', message: 'Signed in to Supabase, but no app profile was found.' };
+    }
+    return { status: 'invalid', message: 'Use your email address to sign in when Supabase is enabled.' };
+  }
+
   const lockedUntil = isLocked(username);
   if (lockedUntil) {
     await Promise.resolve();

@@ -84,13 +84,24 @@ interface EncryptedRecordRow {
   iv: string;
 }
 
+async function requireOwnerId(): Promise<string> {
+  const supabase = getSupabase();
+  if (!supabase) throw new Error('Workspace database is not configured.');
+  const { data, error } = await supabase.auth.getSession();
+  const id = data?.session?.user?.id;
+  if (error || !id) throw new Error('Sign in with Supabase to access workspace data.');
+  return id;
+}
+
 async function fetchSupabaseRecords<T>(store: StoreName): Promise<T[]> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Workspace database is not configured.');
+  const ownerId = await requireOwnerId();
   const key = requireWorkspaceKey();
   const { data, error } = await supabase
     .from('app_records')
     .select('id,payload,iv')
+    .eq('owner_id', ownerId)
     .eq('store', store);
   if (error) throw new Error(`Could not reach the workspace database: ${error.message}`);
   return Promise.all(
@@ -104,10 +115,12 @@ async function fetchSupabaseRecords<T>(store: StoreName): Promise<T[]> {
 async function fetchSupabaseRecord<T>(store: StoreName, id: string): Promise<T | undefined> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Workspace database is not configured.');
+  const ownerId = await requireOwnerId();
   const key = requireWorkspaceKey();
   const { data, error } = await supabase
     .from('app_records')
     .select('id,payload,iv')
+    .eq('owner_id', ownerId)
     .eq('store', store)
     .eq('id', id)
     .maybeSingle();
@@ -121,14 +134,15 @@ async function fetchSupabaseRecord<T>(store: StoreName, id: string): Promise<T |
 async function putSupabaseRecord(store: StoreName, value: unknown): Promise<string> {
   const supabase = getSupabase();
   if (!supabase) throw new Error('Workspace database is not configured.');
+  const ownerId = await requireOwnerId();
   const key = requireWorkspaceKey();
   const id = (value as { id: string }).id;
   const { iv, ciphertext } = await encryptString(JSON.stringify(value), key);
   const { error } = await supabase
     .from('app_records')
     .upsert(
-      { store, id, payload: ciphertext, iv, updated_at: new Date().toISOString() },
-      { onConflict: 'store,id' }
+      { owner_id: ownerId, store, id, payload: ciphertext, iv, updated_at: new Date().toISOString() },
+      { onConflict: 'owner_id,store,id' }
     );
   if (error) throw new Error(`Could not save the record: ${error.message}`);
   return id;
