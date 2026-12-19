@@ -1,0 +1,80 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist-web/
+
+# Environment / secrets (never commit)
+.env
+.env.*
+*.pem
+*.key
+
+# Student data exports (never commit real student records)
+*.students.xlsx
+*.gate-copy.pdf
+*.door-copy.pdf
+*.attendance-sheet.pdf
+
+# Source workbooks and historical college formats may contain real names,
+# roll numbers or staffing data. These filled source files are never committed.
+/Book1.xlsx
+/formats/
+
+# Derived format artefacts (regenerated on demand by
+# scripts/prepare-formats.mjs; never committed)
+/public/formats/
+/src/assets/formats/
+
+# Internal project documents (kept on disk, not part of the release)
+/AGENTS.md
+/CHANGELOG.md
+/DEVELOPMENT_PHASES.md
+/PROJECT_STATUS.md
+/SECURITY.md
+/SYSTEM_DESIGN.md
+/TESTING.md
+/THREAT_MODEL.md
+/USER_GUIDE.md
+/ecfflogo.png
+/pro.txt
+/prompt.txt
+/.opencode/
+/docs/
+
+# Editor / OS
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# Logs
+*.log
+npm-debug.log*
+coverage/
+
+# Test artifacts
+.vitest/
+playwright-report/
+test-results/
+
+# Copies (kept on disk, not part of the Vercel project on GitHub)
+# Supabase (keep other secrets out)
+/supabase/*
+!/supabase/schema.sql
+
+/src/services/security/demoAccount.ts
+/LICENSE
+/eslint.config.js
+/vitest.config.ts
+/scripts/
+src/**/*.test.ts
+src/**/*.test.tsx
+/src/test/
+
+# Vercel
+.vercel/
+
+# Paper/docs (kept on disk, not part of the project)
+/technical_paper.docx

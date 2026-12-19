@@ -1,0 +1,182 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    color-scheme: light;
+    /* Warm achromatic palette, RGB triplets for `rgb(var(--) / <alpha-value>)`.
+       The workspace is light-only: printed output must match the screen. */
+    --slate-50: 251 249 245;
+    --slate-100: 246 242 234;
+    --slate-200: 233 226 214;
+    --slate-300: 213 202 185;
+    --slate-400: 166 153 134;
+    --slate-500: 119 106 90;
+    --slate-600: 87 76 64;
+    --slate-700: 64 56 47;
+    --slate-800: 43 38 32;
+    --slate-900: 28 25 21;
+    --slate-950: 20 17 14;
+    --white: 255 255 255;
+
+    /* Brand primary (#009846). Overridden at runtime from the institution logo. */
+    --primary-50: 236 253 243;
+    --primary-100: 209 250 227;
+    --primary-200: 164 244 202;
+    --primary-300: 102 232 167;
+    --primary-400: 38 210 124;
+    --primary-500: 0 180 86;
+    --primary-600: 0 152 70;
+    --primary-700: 0 124 57;
+    --primary-800: 0 98 46;
+    --primary-900: 0 79 38;
+    --primary-950: 0 46 21;
+
+    /* Sidebar palette (deep green, derived from #009846). */
+    --sidebar-500: 0 180 86;
+    --sidebar-800: 0 98 46;
+    --sidebar-900: 0 79 38;
+    --sidebar-950: 0 46 21;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+    scroll-behavior: smooth;
+  }
+
+  body {
+    @apply bg-slate-100 text-slate-800 antialiased;
+    /* Single scroll source: body does not scroll. The app shell scrolls its
+       main area; public pages provide their own scroll container. */
+    overflow: hidden;
+    font-family:
+      Inter,
+      system-ui,
+      -apple-system,
+      'Segoe UI',
+      sans-serif;
+  }
+
+  #root {
+    height: 100%;
+    overflow-x: clip;
+  }
+
+  ::selection {
+    background-color: rgb(var(--primary-200));
+    color: rgb(var(--primary-950));
+  }
+
+  *:focus-visible {
+    @apply outline-none ring-2 ring-primary-500 ring-offset-2 ring-offset-white;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}
+
+@layer utilities {
+  /* Balance short marketing headlines without affecting workspace copy. */
+  .text-balance {
+    text-wrap: balance;
+  }
+
+  .no-scrollbar {
+    scrollbar-width: none;
+  }
+
+  .no-scrollbar::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* Faint blueprint grid used behind the landing hero and auth pages. */
+  .bg-grid {
+    background-image:
+      linear-gradient(to right, rgb(var(--primary-950) / 0.045) 1px, transparent 1px),
+      linear-gradient(to bottom, rgb(var(--primary-950) / 0.045) 1px, transparent 1px);
+    background-size: 44px 44px;
+  }
+
+  .bg-grid-fade {
+    -webkit-mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 55%, transparent 100%);
+    mask-image: radial-gradient(ellipse 70% 60% at 50% 0%, #000 55%, transparent 100%);
+  }
+
+  /* Warm paper canvas with restrained brand/amber light leaks. */
+  .app-canvas {
+    background-color: rgb(var(--slate-100));
+    background-image:
+      radial-gradient(1100px 560px at 100% -10%, rgb(var(--primary-600) / 0.08), transparent 62%),
+      radial-gradient(900px 520px at -10% 18%, rgb(var(--primary-300) / 0.08), transparent 58%);
+    background-attachment: fixed;
+  }
+
+  .app-sidebar {
+    background-color: rgb(var(--white));
+    background-image:
+      radial-gradient(420px 260px at 100% 0%, rgb(var(--primary-200) / 0.45), transparent 68%),
+      linear-gradient(180deg, rgb(var(--white)) 0%, rgb(var(--slate-50)) 100%);
+  }
+
+  .app-hero {
+    background-color: #fbf8f2;
+    background-image:
+      radial-gradient(720px 420px at 85% 4%, rgb(var(--primary-500) / 0.14), transparent 64%),
+      radial-gradient(620px 420px at 8% 22%, rgb(var(--primary-300) / 0.12), transparent 62%);
+  }
+}
+
+@layer components {
+  .app-card {
+    @apply rounded-2xl border border-slate-200/80 bg-white/95 shadow-card;
+  }
+
+  .app-input {
+    @apply block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm
+      placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20
+      disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400;
+  }
+
+  .app-label {
+    @apply mb-1.5 block text-sm font-medium text-slate-700;
+  }
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  /* Literal colors: printing must stay on paper-white. */
+  body {
+    background-color: #fff !important;
+    color: #0f172a !important;
+  }
+
+  .print-page {
+    break-after: page;
+    background-color: #fff !important;
+  }
+
+  .print-page:last-child {
+    break-after: auto;
+  }
+}

@@ -1,0 +1,146 @@
+/**
+ * College-format Attendance Sheet generation.
+ *
+ * Matches the "CO Attendence sheet" workbook layout:
+ *   - MSBTE header + institute/exam/room metadata
+ *   - Table: Sr No | Exam Seat No | Main Answer Book | Suppliments | Signature
+ *   - One worksheet per room.
+ *
+ * Driven purely by the saved seating arrangement.
+ */
+
+import ExcelJS from 'exceljs';
+import type { FieldMeta, RowContext } from './context';
+import { sanitizeSpreadsheetValue } from '@/utils/security';
+import { formatDate, to12Hour } from '@/utils/format';
+import { institutionDisplayName } from '@/utils/institution';
+
+const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+const THIN = { style: 'thin' as const };
+const allBorders = () => ({ top: THIN, left: THIN, bottom: THIN, right: THIN });
+
+function setCell(
+  sheet: ExcelJS.Worksheet,
+  row: number,
+  col: number,
+  value: string | number,
+  opts: { bold?: boolean; size?: number; center?: boolean; wrap?: boolean; border?: boolean } = {}
+): ExcelJS.Cell {
+  const cell = sheet.getCell(row, col);
+  cell.value = sanitizeSpreadsheetValue(value) as string | number;
+  cell.font = { name: 'Aptos Narrow', size: opts.size ?? 12, bold: opts.bold ?? false };
+  cell.alignment = {
+    horizontal: opts.center ? 'center' : 'left',
+    vertical: 'middle',
+    wrapText: opts.wrap ?? false,
+  };
+  if (opts.border) cell.border = allBorders();
+  return cell;
+}
+
+function classesOf(rows: RowContext[]): string {
+  const classes = [...new Set(rows.map(r => r.className).filter(Boolean))].sort((a, b) =>
+    a.localeCompare(b, undefined, { numeric: true })
+  );
+  return classes.join('/');
+}
+
+export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: FieldMeta): Promise<Blob> {
+  const workbook = new ExcelJS.Workbook();
+
+  // Group by room (preserve order).
+  const rooms = new Map<string, { roomName: string; block: string; students: RowContext[] }>();
+  for (const row of rows) {
+    let room = rooms.get(row.room);
+    if (!room) {
+      room = { roomName: row.room, block: row.block, students: [] };
+      rooms.set(row.room, room);
+    }
+    room.students.push(row);
+  }
+
+  const instName = institutionDisplayName(meta.settings.institutionName);
+  const instCode = meta.settings.institutionCode?.trim() ?? '';
+  const examName = meta.exam.name;
+  const dateStr = formatDate(meta.exam.date);
+  const timeStr = meta.exam.startTime ? to12Hour(meta.exam.startTime) : '';
+
+  for (const room of rooms.values()) {
+    const sheetName = sanitizeSpreadsheetValue(room.roomName).replace(/[\\/*?:[\]]/g, '-').slice(0, 31) || 'Attendance';
+    const sheet = workbook.addWorksheet(sheetName);
+
+    // Column widths (match format)
+    sheet.getColumn(1).width = 8;   // Sr No
+    sheet.getColumn(2).width = 16;  // Exam Seat No
+    sheet.getColumn(3).width = 18;  // Main Answer Book
+    sheet.getColumn(4).width = 20;  // Suppliments
+    sheet.getColumn(5).width = 22;  // Signature
+
+    // Row 2: Board title
+    sheet.mergeCells(2, 1, 2, 5);
+    setCell(sheet, 2, 1, 'Maharashtra State Board of Technical Education, Mumbai', { center: true, size: 12 });
+
+    // Row 3: Report title
+    for (let c = 1; c <= 5; c++) {
+      setCell(sheet, 3, c, c === 1 ? 'Format for Attendance Report' : '', { center: true, bold: true, size: 12, border: true });
+    }
+    sheet.mergeCells(3, 1, 3, 5);
+
+    // Row 4
+    setCell(sheet, 4, 1, `Name of Institute: ${instName}`);
+    setCell(sheet, 4, 4, `Institute Code No.: ${instCode}`);
+
+    // Row 5
+    setCell(sheet, 5, 1, `Examination: ${examName}`);
+    setCell(sheet, 5, 4, 'Year-Course-Master: ');
+    setCell(sheet, 5, 5, classesOf(room.students));
+
+    // Row 6
+    const dateTime = timeStr ? `Date: ${dateStr}  Time: ${timeStr}` : `Date: ${dateStr}  Time: `;
+    setCell(sheet, 6, 1, dateTime);
+    setCell(sheet, 6, 4, 'Examination Block No:');
+    setCell(sheet, 6, 5, room.roomName);
+
+    // Row 7
+    setCell(sheet, 7, 1, 'Name of Subject: ');
+    setCell(sheet, 7, 4, 'Subject Code No.: ');
+
+    // Row 8
+    setCell(sheet, 8, 1, 'Name of Supervisor: ');
+
+    // Row 9 headers
+    const headers = ['Sr. \nNo.', 'Exam. \nSeat No.', 'Sr. No. of Main \nAnswer Book', 'Sr. No. of  \nSuppliments Issued', 'Signature of the\nCandidate'];
+    headers.forEach((h, i) => {
+      setCell(sheet, 9, i + 1, h, { center: true, bold: false, size: 12, border: true, wrap: true });
+    });
+    sheet.getRow(9).height = 28;
+
+    // Data rows: at least 40 slots (as per format), or more if needed
+    const slotCount = Math.max(40, room.students.length);
+    for (let i = 0; i < slotCount; i++) {
+      const r = 10 + i;
+      const student = room.students[i];
+      setCell(sheet, r, 1, i + 1, { center: true, border: true });
+      setCell(sheet, r, 2, student?.registerNumber ?? '', { center: true, border: true });
+      setCell(sheet, r, 3, '', { center: true, border: true });
+      setCell(sheet, r, 4, '', { center: true, border: true });
+      setCell(sheet, r, 5, '', { center: true, border: true });
+      sheet.getRow(r).height = 18;
+    }
+
+    const footerStart = 10 + slotCount;
+    // Footer
+    setCell(sheet, footerStart, 1, 'No. of Main Answer Books Used:');
+    setCell(sheet, footerStart, 4, 'No. of Suppliments Used:');
+    // blank spacing rows
+    setCell(sheet, footerStart + 2, 1, 'Signature of Block Supervisor');
+    setCell(sheet, footerStart + 2, 4, 'Signature of Office-In-Charge');
+
+    // Print setup
+    sheet.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
+  }
+
+  const buffer = await workbook.xlsx.writeBuffer();
+  return new Blob([buffer], { type: XLSX_MIME });
+}
