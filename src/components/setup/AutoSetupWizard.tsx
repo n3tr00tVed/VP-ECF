@@ -13,7 +13,7 @@ import { createRoom, listRooms } from '@/services/repositories/rooms';
 import { createExamSession } from '@/services/repositories/exams';
 import { generateSeating } from '@/services/seating/engine';
 import { saveArrangement, getLatestArrangement } from '@/services/repositories/seating';
-import { generateDocument } from '@/services/documents/engine';
+import { generateDocument, downloadDocument } from '@/services/documents/engine';
 import { createTemplate, listTemplates } from '@/services/repositories/templates';
 import { useExamStore } from '@/stores/useExamStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
@@ -362,7 +362,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       if (arrangement) {
         for (const type of docTypes) {
           try {
-            await generateDocument({
+            const res = await generateDocument({
               exam,
               settings,
               arrangement,
@@ -370,6 +370,9 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
               generatedBy: 'auto-setup',
               filters: {},
             } as any);
+            if (res?.document) {
+              try { await downloadDocument(res.document); } catch { /* download may be blocked by browser */ }
+            }
           } catch {
             // continue; generation may require specific context/templates
           }
@@ -616,9 +619,9 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                   ? `${existingRooms.length} existing`
                   : `${ROOM_PRESETS.flatMap((g) => g.rooms.map((r) => `${g.block}__${r.name}`)).filter((k) => selectedPresetRooms[k]).length} selected preset room(s) (fixed max benches per room)`}</b></li>
                 <li>• Exam: <b>{examName}</b> on <b>{examDate}</b> ({session})</li>
-                <li>• Output: seating + gate copy + door copy + attendance</li>
+                <li>• Output: seating + gate copy + door copy + attendance + supervision (saved in Documents & auto-downloaded)</li>
                 <li>• Uploaded file will be saved in Templates</li>
-                <li>• Format files: <b>{formatFiles.length > 0 ? `${formatFiles.length} file(s) will be saved as templates` : 'none'}</b></li>
+                <li>• Format files: <b>{formatFiles.length > 0 ? `${formatFiles.length} file(s) will be saved as templates` : (hasTemplates ? `using ${(templatesAsync.data ?? []).length} existing template(s)` : 'none')}</b></li>
               </ul>
             </div>
           </div>
