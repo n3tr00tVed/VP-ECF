@@ -445,8 +445,33 @@ export async function authenticate(username: string, password: string): Promise<
             setWorkspaceKey(dek);
             try {
               const keySalt = toBase64(randomBytes(16));
-              await saveUserRecord({ ...user, keySalt, wrappedKey: await wrapWorkspaceKey(dek, password, keySalt), updatedAt: nowIso() });
+              const wrappedKey = await wrapWorkspaceKey(dek, password, keySalt);
+              user = { ...user, keySalt, wrappedKey, updatedAt: nowIso() };
+              await saveUserRecord(user);
             } catch { /* best effort */ }
+          }
+          // Backfill credential metadata (salt, hash, KDF, iterations) if the
+          // profile row was created by the DB trigger or predates this code.
+          if (
+            !user.passwordHash ||
+            !user.passwordSalt ||
+            !user.passwordIterations ||
+            !user.passwordKdf
+          ) {
+            try {
+              const credentials = await hashPassword(password);
+              user = {
+                ...user,
+                passwordSalt: credentials.salt,
+                passwordHash: credentials.hash,
+                passwordIterations: credentials.iterations,
+                passwordKdf: credentials.kdf,
+                updatedAt: nowIso(),
+              };
+              await saveUserRecord(user);
+            } catch {
+              // Best effort: sign-in still succeeds through Supabase Auth.
+            }
           }
           await recordLogin(user.id);
           return { status: 'ok', user };
