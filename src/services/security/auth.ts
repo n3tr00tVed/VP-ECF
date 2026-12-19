@@ -108,6 +108,19 @@ export async function findUserByMobile(mobileNumber: string): Promise<User | und
 }
 
 const USERNAME_PATTERN = /^[a-z0-9][a-z0-9._-]{2,31}$/;
+
+/** Build a valid username from the email local-part (no username field needed at signup). */
+function deriveUsername(email: string): string {
+  const local = (email.split('@')[0] ?? '').trim().toLowerCase();
+  let base = local.replace(/[^a-z0-9._-]/g, '.').replace(/^[^a-z0-9]+/, '').slice(0, 28);
+  if (base.length < 3) base = `user.${base}`.replace(/[^a-z0-9._-]/g, '');
+  return base.slice(0, 32) || 'user';
+}
+
+function resolveUsername(input: CreateUserInput): string {
+  const explicit = (input.username ?? '').trim().toLowerCase();
+  return explicit || deriveUsername(input.email);
+}
 const MIN_PASSWORD_LENGTH = 10;
 const MAX_PASSWORD_LENGTH = 200;
 
@@ -116,7 +129,7 @@ const MAX_PASSWORD_LENGTH = 200;
  * guarantees no caller can persist a malformed account or a megabyte-long
  * password that would make PBKDF2 needlessly expensive.
  */
-function validateNewAccount(input: CreateUserInput): void {
+function validateNewAccount(input: CreateUserInput & { username: string }): void {
   const username = input.username.trim().toLowerCase();
   if (!USERNAME_PATTERN.test(username)) {
     throw new Error(
@@ -144,7 +157,8 @@ function validatePasswordStrength(password: string): void {
 }
 
 export interface CreateUserInput {
-  username: string;
+  /** Optional: when omitted, derived from the email address. */
+  username?: string;
   email: string;
   mobileNumber: string;
   displayName: string;
@@ -155,13 +169,18 @@ export interface CreateUserInput {
 }
 
 async function persistUser(input: CreateUserInput, existingId?: string): Promise<User> {
-  validateNewAccount(input);
+  const normalized: CreateUserInput & { username: string } = {
+    ...input,
+    username: resolveUsername(input),
+    email: normalizeEmailAddress(input.email),
+  };
+  validateNewAccount(normalized);
   const password = await hashPassword(input.password);
   const timestamp = nowIso();
   const supabase = getSupabase();
   let id = existingId ?? newId();
   if (supabase) {
-    const email = normalizeEmailAddress(input.email);
+    const email = normalized.email;
     // If an administrator is signed in while creating another account,
     // auth.signUp() would replace their session with the new user's session.
     // Capture it so we can restore the administrator afterwards.
@@ -172,7 +191,7 @@ async function persistUser(input: CreateUserInput, existingId?: string): Promise
       password: input.password,
       options: {
         data: {
-          username: input.username.trim().toLowerCase(),
+          username: normalized.username,
           display_name: input.displayName.trim(),
           mobile_number: normalizeMobileNumber(input.mobileNumber),
         },
@@ -215,9 +234,9 @@ async function persistUser(input: CreateUserInput, existingId?: string): Promise
   }
   const user: User = {
     id,
-    username: input.username.trim().toLowerCase(),
-    email: normalizeEmailAddress(input.email),
-    mobileNumber: normalizeMobileNumber(input.mobileNumber),
+    username: normalized.username,
+    email: normalized.email,
+    mobileNumber: normalizeMobileNumber(normalized.mobileNumber),
     displayName: input.displayName.trim(),
     role: input.role,
     passwordSalt: password.salt,
@@ -248,13 +267,27 @@ async function persistUser(input: CreateUserInput, existingId?: string): Promise
   }
   const keySalt = toBase64(randomBytes(16));
   user.keySalt = keySalt;
-  user.wrappedKey = await wrapWorkspaceKey(dek, input.password, keySalt);
-  await saveUserRecord(user);
+  user.wrappedKey = await wrapWorkspaceKey(dek, normalized.password, keySalt);
+  try {
+    await saveUserRecord(user);
+  } catch (error) {
+    // A username auto-derived from the email local-part can collide with an
+    // existing account; retry once with a short random suffix.
+    const message = error instanceof Error ? error.message : String(error);
+    if (!input.username && /already registered/i.test(message)) {
+      const suffix = Math.random().toString(36).slice(2, 6);
+      user.username = `${normalized.username.slice(0, 26)}.${suffix}`.slice(0, 32);
+      await saveUserRecord(user);
+    } else {
+      throw error;
+    }
+  }
   return user;
 }
 
 export async function createUser(input: CreateUserInput): Promise<User> {
-  const existingUsername = await findUserByUsername(input.username);
+  const username = resolveUsername(input);
+  const existingUsername = await findUserByUsername(username);
   const existingEmail = await findUserByEmail(input.email);
   const existingMobile = await findUserByMobile(input.mobileNumber);
   if (existingUsername || existingEmail || existingMobile) {

@@ -58,7 +58,6 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [mobileCountryCode, setMobileCountryCode] = useState('+91');
   const [mobileNumber, setMobileNumber] = useState('');
-  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [formError, setFormError] = useState<string | null>(null);
@@ -91,14 +90,12 @@ export function RegisterPage() {
     try {
       await (isFirstAccount
         ? createInitialAdmin({
-            username,
             email,
             mobileNumber,
             displayName,
             password,
           })
         : createUser({
-            username,
             email,
             mobileNumber,
             displayName,
@@ -128,7 +125,6 @@ export function RegisterPage() {
     setDisplayName('');
     setEmail('');
     setMobileNumber('');
-    setUsername('');
     setPassword('');
     setConfirm('');
     setFormError(null);
@@ -217,14 +213,6 @@ export function RegisterPage() {
                 placeholder="Phone number"
               />
             </div>
-            <Input
-              label="Username"
-              value={username}
-              onChange={event => setUsername(event.target.value)}
-              required
-              autoComplete="username"
-              hint="Used to sign in. Case is ignored."
-            />
             <Input
               label="Password"
               type="password"
