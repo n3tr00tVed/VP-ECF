@@ -22,8 +22,8 @@ jobs:
         run: npm run build:web
         env:
           VITE_BASE: /VP_ECF/
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          # Supabase URL + publishable key come from the committed .env.production
+          # (public frontend config; data access is enforced by RLS).
       - name: Add SPA fallback
         run: |
           cp dist-web/index.html dist-web/404.html
