@@ -1,11 +1,13 @@
 import { useState, useId, type FormEvent } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { ArrowRight, Eye, EyeOff, Lock, ShieldCheck, User } from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { motion, type Variants, type Transition } from 'framer-motion';
 import { Button } from '@/components/ui/Button';
 import { Field, Input } from '@/components/ui/Input';
 import { Alert, LoadingBlock } from '@/components/ui/Feedback';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { getSupabase } from '@/services/supabase';
+import { validateEmailAddress } from '@/utils/account';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 import { InstitutionLogo } from '@/components/branding/InstitutionLogo';
 import { institutionDisplayName } from '@/utils/institution';
@@ -206,6 +208,8 @@ export function LoginPage() {
   } = useAuthStore();
   const institutionName = useSettingsStore(state => state.settings.institutionName);
   const requireAuth = useSettingsStore(state => state.settings.requireAuth);
+  // Supabase mode is email + password. Local demo mode still uses a username.
+  const supabaseMode = Boolean(getSupabase());
 
   useDocumentTitle('Sign in');
 
@@ -235,8 +239,15 @@ export function LoginPage() {
     setFormError(null);
     const trimmedUsername = username.trim();
     if (!trimmedUsername) {
-      setFormError('Enter your username.');
+      setFormError(supabaseMode ? 'Enter your email address.' : 'Enter your username.');
       return;
+    }
+    if (supabaseMode) {
+      const emailError = validateEmailAddress(trimmedUsername);
+      if (emailError) {
+        setFormError('Enter a valid email address.');
+        return;
+      }
     }
     if (!password) {
       setFormError('Enter your password.');
@@ -323,15 +334,16 @@ export function LoginPage() {
               )}
 
               <Input
-                label="Username"
+                label={supabaseMode ? 'Email' : 'Username'}
+                type={supabaseMode ? 'email' : 'text'}
                 value={username}
                 onChange={e => setUsername(e.target.value)}
-                placeholder="Enter your username"
+                placeholder={supabaseMode ? 'you@example.com' : 'Enter your username'}
                 required
-                autoComplete="username"
+                autoComplete={supabaseMode ? 'email' : 'username'}
                 autoFocus
                 disabled={isBusy}
-                leftIcon={<User className="h-4 w-4" />}
+                leftIcon={<Mail className="h-4 w-4" />}
                 className="py-2.5"
               />
 
@@ -359,7 +371,7 @@ export function LoginPage() {
                 Sign in
               </Button>
 
-              {import.meta.env.DEV && (
+              {import.meta.env.DEV && !supabaseMode && (
                 <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600">
                   <div className="flex items-center justify-between gap-2">
                     <span>

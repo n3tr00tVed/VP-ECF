@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState, type ChangeEvent, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
 import QRCode from 'qrcode';
 import { Copy, Download, RefreshCw, ShieldCheck, Upload, UserPlus } from 'lucide-react';
 
@@ -119,18 +118,15 @@ const AUDIT_COLUMNS: TableColumn<AuditLog>[] = [
 ];
 
 export function SettingsPage() {
-  const navigate = useNavigate();
   const { active, setActive } = useTabs('general');
 
   const settings = useSettingsStore(state => state.settings);
   const update = useSettingsStore(state => state.update);
-  const resetLocalData = useSettingsStore(state => state.resetLocalData);
 
   const user = useAuthStore(state => state.user);
   const canManage = useAuthStore(state => state.can('users.manage'));
   const changePasswordAction = useAuthStore(state => state.changePassword);
   const refreshUser = useAuthStore(state => state.refreshUser);
-  const logout = useAuthStore(state => state.logout);
 
   const userId = user?.id ?? 'system';
 
@@ -448,8 +444,6 @@ export function SettingsPage() {
   const audit = useAsync(() => listAuditLogs({ limit: 100 }), []);
 
   // --- Data ----------------------------------------------------------------
-  const [resetOpen, setResetOpen] = useState(false);
-  const [resetting, setResetting] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [exportingBackup, setExportingBackup] = useState(false);
   const [restoring, setRestoring] = useState(false);
@@ -543,20 +537,6 @@ export function SettingsPage() {
     }
   }
 
-  async function confirmReset() {
-    setResetting(true);
-    try {
-      await resetLocalData();
-      notify.success('Workspace reset', 'All workspace data and accounts were removed.');
-      logout();
-      navigate('/welcome', { replace: true });
-    } catch (error) {
-      notify.error('Reset failed', toErrorMessage(error));
-    } finally {
-      setResetting(false);
-      setResetOpen(false);
-    }
-  }
 
   const tabItems = [
     { id: 'general', label: 'General' },
@@ -1034,23 +1014,6 @@ export function SettingsPage() {
               </div>
             </CardBody>
           </Card>
-
-          <Card>
-            <CardHeader
-              title="Reset workspace data"
-              description="Destructive: permanently removes everything stored in this application."
-            />
-            <CardBody>
-              <p className="text-sm text-slate-600">
-                This deletes all examinations, students, datasets, rooms, seating arrangements,
-                audit entries <span className="font-medium">and all user accounts</span> from this
-                workspace. Generated documents are preserved. You will be signed out.
-              </p>
-              <Button variant="danger" className="mt-3" onClick={() => setResetOpen(true)}>
-                Reset workspace data
-              </Button>
-            </CardBody>
-          </Card>
         </div>
       </TabPanel>
 
@@ -1163,17 +1126,6 @@ export function SettingsPage() {
         loading={restoring}
         onConfirm={() => void confirmRestore()}
         onCancel={() => setPendingRestore(null)}
-      />
-
-      <ConfirmDialog
-        open={resetOpen}
-        title="Reset all workspace data?"
-        message="This deletes all workspace data, including every user account, and signs you out. Generated documents will be preserved. This cannot be undone."
-        confirmLabel="Reset workspace data"
-        tone="danger"
-        loading={resetting}
-        onConfirm={() => void confirmReset()}
-        onCancel={() => setResetOpen(false)}
       />
     </>
   );

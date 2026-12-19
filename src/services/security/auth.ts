@@ -76,8 +76,11 @@ export type AuthOutcome =
 export async function hasUsers(): Promise<boolean> {
   const supabase = getSupabase();
   if (supabase) {
-    const { data } = await supabase.auth.getSession();
-    if (!data.session) return false; // allow first registration; RLS blocks anonymous reads
+    // SECURITY DEFINER RPC that returns only a boolean; works before sign-in.
+    const { data, error } = await supabase.rpc('app_has_users');
+    if (!error && typeof data === 'boolean') return data;
+    const { data: sessionData } = await supabase.auth.getSession();
+    if (!sessionData.session) return false;
   }
   const users = await loadUsers();
   return users.length > 0;
@@ -158,19 +161,56 @@ async function persistUser(input: CreateUserInput, existingId?: string): Promise
   const supabase = getSupabase();
   let id = existingId ?? newId();
   if (supabase) {
+    const email = normalizeEmailAddress(input.email);
+    // If an administrator is signed in while creating another account,
+    // auth.signUp() would replace their session with the new user's session.
+    // Capture it so we can restore the administrator afterwards.
+    const { data: previousSessionData } = await supabase.auth.getSession();
+    const previousSession = previousSessionData.session ?? null;
     const { data, error } = await supabase.auth.signUp({
-      email: normalizeEmailAddress(input.email),
+      email,
       password: input.password,
-      options: { data: { username: input.username.trim().toLowerCase(), display_name: input.displayName.trim() } },
+      options: {
+        data: {
+          username: input.username.trim().toLowerCase(),
+          display_name: input.displayName.trim(),
+          mobile_number: normalizeMobileNumber(input.mobileNumber),
+        },
+      },
     });
     if (error) throw new Error(error.message || 'Could not register account in Supabase.');
+    // Supabase returns a user with no identities when the email is already taken.
+    if (data.user && Array.isArray(data.user.identities) && data.user.identities.length === 0) {
+      throw new Error('An account with this email already exists. Sign in instead.');
+    }
     if (data.user?.id) id = data.user.id;
     if (!data.session) {
+      // Email confirmation is enabled in Supabase Auth. The account and its
+      // app_users profile exist, but no session can be created until the link
+      // is confirmed. Disable "Confirm email" for instant sign-in.
       const { error: signInErr } = await supabase.auth.signInWithPassword({
-        email: normalizeEmailAddress(input.email),
+        email,
         password: input.password,
       });
-      if (signInErr) throw new Error('Account created but no active session. Disable email confirmation in Supabase Auth (or confirm email), then sign in.');
+      if (signInErr) {
+        throw new Error(
+          'Account created. Confirm your email address to sign in (or disable “Confirm email” in Supabase → Authentication → Providers → Email).'
+        );
+      }
+    }
+    if (
+      previousSession &&
+      previousSession.user.id !== id &&
+      previousSession.refresh_token
+    ) {
+      try {
+        await supabase.auth.setSession({
+          access_token: previousSession.access_token,
+          refresh_token: previousSession.refresh_token,
+        });
+      } catch {
+        // Best effort: keep the new session if restoring the old one fails.
+      }
     }
   }
   const user: User = {
@@ -226,7 +266,11 @@ export async function createUser(input: CreateUserInput): Promise<User> {
 
 /** First-run bootstrap: creates the first administrator with a chosen password. */
 export async function createInitialAdmin(input: Omit<CreateUserInput, 'role'>): Promise<User> {
-  if (await hasUsers()) throw new Error('An administrator account already exists.');
+  if (await hasUsers()) {
+    // In Supabase mode a later sign-up is a normal staff account, not an admin.
+    if (getSupabase()) return persistUser({ ...input, role: 'staff' });
+    throw new Error('An administrator account already exists.');
+  }
   return persistUser({ ...input, role: 'admin' });
 }
 
@@ -319,9 +363,36 @@ export async function authenticate(username: string, password: string): Promise<
       const { error } = await supabase.auth.signInWithPassword({ email, password });
       if (error) return { status: 'invalid', message: error.message || 'Incorrect email or password.' };
       const { data: sessionData } = await supabase.auth.getSession();
-      const uid = sessionData.session?.user?.id;
+      const authUser = sessionData.session?.user;
+      const uid = authUser?.id;
       if (uid) {
-        const user = await loadUserById(uid);
+        let user = await loadUserById(uid);
+        if (!user) {
+          // Self-heal: the auth trigger created (or will create) the profile row,
+          // but keep the app usable even if the trigger is missing.
+          const meta = (authUser?.user_metadata ?? {}) as Record<string, unknown>;
+          const metaUsername =
+            typeof meta.username === 'string' ? meta.username : email.split('@')[0] ?? 'user';
+          const metaDisplay =
+            typeof meta.display_name === 'string' ? meta.display_name : metaUsername;
+          user = {
+            id: uid,
+            username: metaUsername.trim().toLowerCase(),
+            email,
+            displayName: metaDisplay,
+            role: 'admin',
+            totpEnabled: false,
+            backupCodes: [],
+            createdAt: nowIso(),
+            updatedAt: nowIso(),
+            isActive: true,
+          };
+          try {
+            await saveUserRecord(user);
+          } catch {
+            // Profile insert is best effort; the DB trigger should already have created it.
+          }
+        }
         if (user) {
           if (user.wrappedKey && user.keySalt) {
             try { setWorkspaceKey(await unwrapWorkspaceKey(user.wrappedKey, password, user.keySalt)); }
