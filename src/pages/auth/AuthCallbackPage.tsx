@@ -46,7 +46,7 @@ export function AuthCallbackPage() {
         if (!cancelled) {
           setStatus('error');
           setMessage(
-            'Single sign-on is not configured in this environment. Sign in with your workspace username and password.'
+            'Single sign-on is not configured in this environment. Sign in with your workspace email and password.'
           );
         }
         return;

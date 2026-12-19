@@ -91,7 +91,7 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
   const examsLoading = useExamStore((state) => state.loading);
   const settings = useSettingsStore((state) => state.settings);
   const user = useAuthStore((state) => state.user);
-  const generatedBy = user?.displayName ?? user?.username ?? 'Local user';
+  const generatedBy = user?.displayName ?? user?.email ?? 'Local user';
   const examId = exam?.id ?? null;
 
   const arrangementState = useAsync(

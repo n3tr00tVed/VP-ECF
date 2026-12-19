@@ -513,9 +513,9 @@ export function LandingPage() {
                   />
                   <div>
                     <p className="text-sm font-semibold text-slate-900">
-                      {user.displayName ?? user.username}
+                      {user.displayName ?? user.email}
                     </p>
-                    <p className="text-xs text-slate-500">{user.username}</p>
+                    <p className="text-xs text-slate-500">{user.email}</p>
                   </div>
                 </div>
                 <div className="flex flex-col sm:flex-row items-end gap-3 w-full sm:w-auto">

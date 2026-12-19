@@ -80,7 +80,6 @@ const COUNTRY_CODES = [
 ];
 
 interface NewUserForm {
-  username: string;
   email: string;
   mobileCountryCode: string;
   mobileNumber: string;
@@ -95,7 +94,6 @@ function roleTone(role: UserRole | string): BadgeTone {
 
 function validateNewUser(form: NewUserForm): Record<string, string> {
   const errors: Record<string, string> = {};
-  if (!form.username.trim()) errors.username = 'Enter a username.';
   if (!form.displayName.trim()) errors.displayName = 'Enter a display name.';
   const emailError = validateEmailAddress(form.email);
   if (emailError) errors.email = emailError;
@@ -315,7 +313,6 @@ export function SettingsPage() {
   const users = useAsync(async () => (canManage ? listUsers() : []), [canManage]);
   const [userModalOpen, setUserModalOpen] = useState(false);
   const [newUser, setNewUser] = useState<NewUserForm>({
-    username: '',
     email: '',
     mobileCountryCode: '+91',
     mobileNumber: '',
@@ -329,7 +326,6 @@ export function SettingsPage() {
 
   function openUserModal() {
     setNewUser({
-      username: '',
       email: '',
       mobileCountryCode: '+91',
       mobileNumber: '',
@@ -349,7 +345,6 @@ export function SettingsPage() {
     setCreatingUser(true);
     try {
       const created = await createUser({
-        username: newUser.username.trim(),
         email: newUser.email.trim(),
         mobileNumber: `${newUser.mobileCountryCode}${newUser.mobileNumber.trim()}`,
         displayName: newUser.displayName.trim(),
@@ -363,7 +358,7 @@ export function SettingsPage() {
         entityId: created.id,
         metadata: { role: created.role },
       });
-      notify.success('User created', created.username);
+      notify.success('User created', created.email);
       users.reload();
       setUserModalOpen(false);
     } catch (error) {
@@ -384,7 +379,7 @@ export function SettingsPage() {
         entityId: target.id,
         metadata: { isActive: !target.isActive },
       });
-      notify.success(target.isActive ? 'User deactivated' : 'User activated', target.username);
+      notify.success(target.isActive ? 'User deactivated' : 'User activated', target.email);
       users.reload();
     } catch (error) {
       notify.error('Could not update user', toErrorMessage(error));
@@ -395,11 +390,10 @@ export function SettingsPage() {
 
   const userColumns: TableColumn<User>[] = [
     {
-      key: 'username',
-      header: 'Username',
-      render: (_value, row) => <span className="font-medium text-slate-800">{row.username}</span>,
+      key: 'displayName',
+      header: 'Name',
+      render: (_value, row) => <span className="font-medium text-slate-800">{row.displayName}</span>,
     },
-    { key: 'displayName', header: 'Name' },
     { key: 'email', header: 'Email' },
     {
       key: 'mobileNumber',
@@ -621,12 +615,6 @@ export function SettingsPage() {
                       Name
                     </dt>
                     <dd className="text-sm text-slate-800">{user.displayName}</dd>
-                  </div>
-                  <div>
-                    <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                      Username
-                    </dt>
-                    <dd className="text-sm text-slate-800">{user.username}</dd>
                   </div>
                   <div>
                     <dt className="text-xs font-medium uppercase tracking-wide text-slate-500">
@@ -1039,28 +1027,16 @@ export function SettingsPage() {
         }
       >
         <form id="new-user-form" onSubmit={submitNewUser} className="space-y-4" noValidate>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="Username"
-              required
-              value={newUser.username}
-              error={userErrors.username}
-              autoComplete="off"
-              onChange={event =>
-                setNewUser(current => ({ ...current, username: event.target.value }))
-              }
-            />
-            <Input
-              label="Display name"
-              required
-              value={newUser.displayName}
-              error={userErrors.displayName}
-              autoComplete="off"
-              onChange={event =>
-                setNewUser(current => ({ ...current, displayName: event.target.value }))
-              }
-            />
-          </div>
+          <Input
+            label="Display name"
+            required
+            value={newUser.displayName}
+            error={userErrors.displayName}
+            autoComplete="off"
+            onChange={event =>
+              setNewUser(current => ({ ...current, displayName: event.target.value }))
+            }
+          />
           <Input
             label="Email"
             type="email"

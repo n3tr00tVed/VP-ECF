@@ -160,7 +160,7 @@ export function SeatingChartPage() {
 
   const user = useAuthStore(state => state.user);
   const canManage = useAuthStore(state => state.can('seating.manage'));
-  const actor = user?.displayName?.trim() || user?.username || 'system';
+  const actor = user?.displayName?.trim() || user?.email || 'system';
 
   const examId = exam?.id ?? '';
   const datasetId = exam?.datasetId ?? '';

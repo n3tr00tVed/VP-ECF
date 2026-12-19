@@ -24,7 +24,7 @@ const SECTIONS: TermSection[] = [
   {
     title: '2. Accounts and access',
     paragraphs: [
-      'Access is limited to authorised staff of the institution operating the workspace. Each account requires a username, a Gmail, Yahoo or Outlook email address, and a mobile number, and is protected by a password plus mandatory authenticator-app (TOTP) two-factor authentication.',
+      'Access is limited to authorised staff of the institution operating the workspace. Each account requires an email address and a mobile number, and is protected by a password plus mandatory authenticator-app (TOTP) two-factor authentication.',
     ],
     bullets: [
       'You are responsible for keeping your credentials, authenticator secret and backup codes confidential, and for all activity under your account.',
