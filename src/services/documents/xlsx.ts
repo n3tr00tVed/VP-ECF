@@ -206,16 +206,34 @@ function bordered(grid: ExcelJS.Worksheet, row: number, columns: number, centerC
  * Door copies delegate to the exact college-format builder; the other document
  * types get the same tables as the sample PDF, without any seat column.
  */
-export async function buildXlsxFromRows(type: DocumentType, rows: RowContext[], meta: FieldMeta): Promise<Blob> {
-  if (type === 'door_copy') return buildDoorCopyWorkbook(rows, meta);
-  if (type === 'attendance_sheet') return buildAttendanceSheetWorkbook(rows, meta);
+function safeSheetName(name: string, used: Set<string>): string {
+  const base = (name || 'Sheet').replace(/[\\/*?:[\]]/g, '-').trim().slice(0, 31) || 'Sheet';
+  let candidate = base;
+  let i = 2;
+  while (used.has(candidate.toLowerCase())) {
+    const suffix = `-${i++}`;
+    candidate = `${base.slice(0, 31 - suffix.length)}${suffix}`;
+  }
+  used.add(candidate.toLowerCase());
+  return candidate;
+}
 
-  const workbook = new ExcelJS.Workbook();
-  const sheet = workbook.addWorksheet(DOCUMENT_TYPE_LABELS[type].replace(/[/\\?*[\]]/g, ' ').slice(0, 31));
+function writeGateSeatingSheet(
+  workbook: ExcelJS.Workbook,
+  sheetName: string,
+  rows: RowContext[],
+  meta: FieldMeta,
+  type: DocumentType,
+  extraTitle?: string
+): void {
+  const used = new Set<string>();
+  for (const ws of workbook.worksheets) used.add(ws.name.toLowerCase());
+  const sheet = workbook.addWorksheet(safeSheetName(sheetName, used));
   const titles = [
     institutionDocumentHeading(meta.settings),
     `${DOCUMENT_TYPE_LABELS[type]} — ${meta.exam.name}`,
     `${formatDate(meta.exam.date)}  ·  Session ${meta.exam.session}  ·  ${meta.exam.academicYear}`,
+    extraTitle ?? '',
     meta.block ? `Block ${meta.block}` : '',
     meta.room ? `Room ${meta.room}` : '',
   ].filter(Boolean);
@@ -227,28 +245,76 @@ export async function buildXlsxFromRows(type: DocumentType, rows: RowContext[], 
   });
 
   let cursor = titles.length + 2;
+  const head = ['Block', 'Room', 'Bench', 'Roll No', 'Student Name', 'Class'];
+  head.forEach((label, index) => {
+    const cell = sheet.getRow(cursor).getCell(index + 1);
+    cell.value = label;
+    cell.font = { bold: true, size: 10 };
+  });
+  cursor += 1;
+
+  rows.forEach((row) => {
+    bordered(sheet, cursor, head.length, new Set([1, 2, 3]), [
+      row.block,
+      row.room,
+      row.bench,
+      row.registerNumber,
+      row.studentName,
+      row.className,
+    ]);
+    cursor += 1;
+  });
+
+  for (let index = 1; index <= head.length; index += 1) {
+    sheet.getColumn(index).width = index === 4 ? 18 : index === 5 ? 28 : 14;
+  }
+}
+
+export async function buildXlsxFromRows(type: DocumentType, rows: RowContext[], meta: FieldMeta): Promise<Blob> {
+  if (type === 'door_copy') return buildDoorCopyWorkbook(rows, meta);
+  if (type === 'attendance_sheet') return buildAttendanceSheetWorkbook(rows, meta);
+
+  const workbook = new ExcelJS.Workbook();
 
   if (type === 'gate_copy' || type === 'seating_chart') {
-    const head = ['Block', 'Room', 'Bench', 'Roll No', 'Student Name', 'Class'];
-    head.forEach((label, index) => {
-      const cell = sheet.getRow(cursor).getCell(index + 1);
-      cell.value = label;
-      cell.font = { bold: true, size: 10 };
-    });
-    cursor += 1;
+    // Separate sheets per block and per room (e.g. V201, V202), plus an All sheet.
+    writeGateSeatingSheet(workbook, 'All', rows, meta, type, 'All rooms');
 
-    rows.forEach((row) => {
-      bordered(sheet, cursor, head.length, new Set([1, 2, 3]), [
-        row.block,
-        row.room,
-        row.bench,
-        row.registerNumber,
-        row.studentName,
-        row.className,
-      ]);
-      cursor += 1;
-    });
+    const byBlock = new Map<string, RowContext[]>();
+    const byRoom = new Map<string, RowContext[]>();
+    for (const row of rows) {
+      const block = row.block || 'Block';
+      const room = row.room || 'Room';
+      byBlock.set(block, [...(byBlock.get(block) ?? []), row]);
+      byRoom.set(`${block}__${room}`, [...(byRoom.get(`${block}__${room}`) ?? []), row]);
+    }
+
+    for (const [block, blockRows] of [...byBlock.entries()].sort((a,b)=>a[0].localeCompare(b[0]))) {
+      writeGateSeatingSheet(workbook, block, blockRows, meta, type, `Block: ${block}`);
+    }
+
+    for (const [key, roomRows] of [...byRoom.entries()].sort((a,b)=>a[0].localeCompare(b[0]))) {
+      const [, room] = key.split('__');
+      const block = roomRows[0]?.block ?? '';
+      writeGateSeatingSheet(workbook, room || key, roomRows, meta, type, `Block: ${block}  Room: ${room}`);
+    }
   } else {
+    const sheet = workbook.addWorksheet(DOCUMENT_TYPE_LABELS[type].replace(/[\/\\?*[\]]/g, ' ').slice(0, 31));
+    const titles = [
+      institutionDocumentHeading(meta.settings),
+      `${DOCUMENT_TYPE_LABELS[type]} — ${meta.exam.name}`,
+      `${formatDate(meta.exam.date)}  ·  Session ${meta.exam.session}  ·  ${meta.exam.academicYear}`,
+      meta.block ? `Block ${meta.block}` : '',
+      meta.room ? `Room ${meta.room}` : '',
+    ].filter(Boolean);
+
+    titles.forEach((title, index) => {
+      const cell = sheet.getRow(index + 1).getCell(1);
+      cell.value = title;
+      cell.font = { bold: index === 0 || index === 1, size: index === 0 ? 12 : 10 };
+    });
+
+    let cursor = titles.length + 2;
     const head = ['S.No', 'Roll No', 'Student Name', 'Class', 'Block', 'Room', 'Bench'];
     head.forEach((label, index) => {
       const cell = sheet.getRow(cursor).getCell(index + 1);
@@ -269,12 +335,11 @@ export async function buildXlsxFromRows(type: DocumentType, rows: RowContext[], 
       ]);
       cursor += 1;
     });
-  }
 
-  // Column widths for readability.
-  const columnCount = (sheet.getRow(titles.length + 3)?.cellCount ?? 7) || 7;
-  for (let index = 1; index <= columnCount; index += 1) {
-    sheet.getColumn(index).width = index === 4 ? 34 : 16;
+    const columnCount = (sheet.getRow(titles.length + 3)?.cellCount ?? 7) || 7;
+    for (let index = 1; index <= columnCount; index += 1) {
+      sheet.getColumn(index).width = index === 4 ? 34 : 16;
+    }
   }
 
   const buffer = await workbook.xlsx.writeBuffer();

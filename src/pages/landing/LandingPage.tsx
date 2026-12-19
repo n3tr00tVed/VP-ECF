@@ -50,67 +50,67 @@ const NAV_LINKS = [
 
 const FEATURES: { icon: LucideIcon; title: string; body: string }[] = [
   {
+    icon: Sparkles,
+    title: 'Auto Setup wizard',
+    body: 'Upload student files, pick sheets, select rooms, set exam details, and generate seating + documents in one guided flow.',
+  },
+  {
+    icon: FileSpreadsheet,
+    title: 'Smart student import',
+    body: 'Import one or multiple .xlsx files, detect sheets, choose a sheet or import all sheets, with validation and column mapping.',
+  },
+  {
     icon: LayoutGrid,
-    title: 'Seating that never double-books',
-    body: 'Deterministic strategies, room-capacity checks and immutable versions. Change a room, regenerate, and keep every earlier layout.',
+    title: 'Seating with room controls',
+    body: 'Use default blocks/rooms with fixed max benches, assign class and benches per room, and generate seating with capacity checks.',
   },
   {
     icon: FileText,
-    title: 'Every copy, every format',
-    body: 'Gate copies, door copies, attendance sheets and seating charts download as HTML, PDF, DOCX or XLSX from one saved arrangement.',
-  },
-  {
-    icon: ClipboardList,
-    title: 'Supervision in one click',
-    body: 'Allocate invigilators across rooms and sessions, then export the college supervision workbook with the master sheet first.',
-  },
-  {
-    icon: BookOpenCheck,
-    title: 'Question bank & paper composer',
-    body: 'Keep questions tagged and compose balanced papers with the MSBTE-style defaults already in place — 2-mark and 4-mark sections.',
+    title: 'Auto-generate & auto-download',
+    body: 'Gate copy, door copy, attendance sheet and supervision chart are generated with real data, saved in Documents, and auto-downloaded when setup completes.',
   },
   {
     icon: LayoutTemplate,
-    title: 'Your college templates',
-    body: 'Upload the official .docx, .xlsx or .pdf letterhead once. Placeholders such as {{COLLEGE_NAME}} fill themselves on every export.',
+    title: 'Templates reused automatically',
+    body: 'Upload format files once in Templates. Next Auto Setup runs reuse existing templates so you don’t need to upload formats again.',
   },
   {
     icon: GraduationCap,
-    title: 'Examinations, rooms and students',
-    body: 'One workspace for terms, sessions, blocks, benches and imported student datasets — no parallel spreadsheets to reconcile.',
+    title: 'Exams, rooms, students & modules',
+    body: 'Manage examinations, students, blocks/rooms, supervision, Q-Bank, templates and documents in one workspace.',
   },
   {
     icon: ShieldCheck,
-    title: 'Controlled access',
-    body: 'Role-based permissions, mandatory two-factor authentication and an audit trail keep the workspace restricted to authorised staff.',
+    title: 'Secure access controls',
+    body: 'Role-based access (Administrator/Staff), sign-in security options including 2FA, and audit logging for key actions.',
   },
   {
-    icon: CalendarCheck,
-    title: 'Built for exam day',
-    body: 'A focused interface and deterministic document generation keep the exam cell fast when rooms, sessions and deadlines collide.',
+    icon: Lock,
+    title: 'Encrypted, Supabase-ready storage',
+    body: 'Workspace records/files are designed for encrypted storage with Supabase integration support for production deployments.',
   },
 ];
 
 const WORKFLOW = [
   {
+    title: 'Upload student data',
+    body: 'Import one or more .xlsx files, then select one sheet or import all sheets together.',
+  },
+  {
+    title: 'Set rooms and classes',
+    body: 'Use default blocks/rooms, assign class (optional), and choose benches within fixed room limits.',
+  },
+  {
     title: 'Create the examination',
-    body: 'Term, session, dates, academic year and semester.',
+    body: 'Set exam name, date, session, department/division and exam details.',
   },
   {
-    title: 'Import students',
-    body: 'Validated Excel or XLSX import with duplicate detection and column mapping.',
+    title: 'Generate seating',
+    body: 'Create seating arrangements with room capacity checks and save the arrangement.',
   },
   {
-    title: 'Configure blocks and rooms',
-    body: 'Benches, seats per bench and declared capacity.',
-  },
-  {
-    title: 'Generate the seating plan',
-    body: 'Choose a deterministic strategy and save an immutable version.',
-  },
-  {
-    title: 'Produce the document pack',
-    body: 'Gate copy, door copy, attendance sheet, supervision chart and question paper.',
+    title: 'Generate, save & download',
+    body: 'Gate copy, door copy, attendance sheet and supervision chart are generated with updated data, saved in Documents, and auto-downloaded.',
   },
 ];
 
@@ -118,80 +118,80 @@ const DOCUMENTS: { icon: LucideIcon; title: string; body: string; formats: strin
   {
     icon: ShieldCheck,
     title: 'Gate copy',
-    body: 'Room-wise roll-number ranges for the notice board at the gate.',
-    formats: ['PDF', 'DOCX', 'XLSX', 'HTML'],
+    body: 'Room/block-wise gate/seating listing generated from the saved arrangement.',
+    formats: ['XLSX'],
   },
   {
     icon: DoorOpen,
     title: 'Door copy',
-    body: 'One sheet per room, ready to stick on the door.',
-    formats: ['PDF', 'DOCX', 'XLSX', 'HTML'],
+    body: 'Room-wise student list for posting on exam room doors.',
+    formats: ['XLSX'],
   },
   {
     icon: CalendarCheck,
     title: 'Attendance sheet',
-    body: 'Signature sheet per room and session, derived from the seating.',
-    formats: ['PDF', 'DOCX', 'XLSX', 'HTML'],
+    body: 'Attendance sheet generated from actual assigned students.',
+    formats: ['XLSX'],
   },
   {
     icon: ClipboardList,
     title: 'Supervision chart',
-    body: 'Invigilator allocation by room, session and date.',
-    formats: ['XLSX', 'PDF', 'CSV'],
+    body: 'Supervision allocation and chart generation for exam sessions.',
+    formats: ['XLSX / Template'],
   },
   {
     icon: Users,
     title: 'Seating chart',
-    body: 'Bench-and-seat layout with the room capacity check.',
-    formats: ['PDF', 'DOCX', 'XLSX', 'HTML'],
+    body: 'Room seating arrangement with class/bench/seat assignments.',
+    formats: ['XLSX / PDF / HTML'],
   },
   {
     icon: BookOpenCheck,
-    title: 'Question paper',
-    body: 'Composed from the question bank with a printable format.',
-    formats: ['DOCX', 'PDF', 'HTML'],
+    title: 'Question paper / Q-Bank',
+    body: 'Question bank and question paper tools for exam preparation workflows.',
+    formats: ['DOCX / PDF / HTML'],
   },
 ];
 
 const SECURITY_POINTS = [
-  'Student records are visible only to authenticated workspace users.',
-  'Role-based access with administrator, coordinator, invigilator and viewer roles.',
-  'Mandatory TOTP two-factor authentication for every new account.',
-  'Validated uploads: extension and magic-byte checks reject unsafe files.',
-  'Audit trail of identifiers and counts — never a student name, roll number, email or phone.',
-  'Regenerating a document always writes a new version; history is never overwritten.',
+  'Workspace access is protected by sign-in and role-based permissions (Administrator / Staff).',
+  'Two-factor authentication (TOTP) is supported, with backup/recovery options.',
+  'Uploads are validated (file type/size checks) before processing.',
+  'Workspace records/files are designed for encrypted storage and Supabase-ready production integration.',
+  'Audit logging records key actions for traceability.',
+  'Keep an independent backup before major changes and store it securely.',
 ];
 
 const FAQS = [
   {
-    question: 'Who can access student data?',
+    question: 'Who can access workspace data?',
     answer:
-      'Access is limited to authenticated users with the roles your administrator assigns. Two-factor authentication is mandatory for new accounts, and audit entries record actions without storing student personal data.',
+      'Access is limited to authenticated users. Administrators can manage users and roles (Administrator/Staff), and security settings such as 2FA.',
   },
   {
-    question: 'Does it support multiple users?',
+    question: 'Does it support multiple users and roles?',
     answer:
-      'Yes. Administrators can create coordinator, invigilator and viewer accounts, each with clearly scoped permissions and its own two-factor authentication.',
+      'Yes. The workspace supports multiple user accounts with role-based permissions (Administrator and Staff).',
   },
   {
-    question: 'Can I use our own letterhead and formats?',
+    question: 'Can I use my own formats/templates?',
     answer:
-      'Yes. Upload an official .docx, .xlsx or .pdf template in Templates. The engine fills placeholders such as {{COLLEGE_NAME}}, {{EXAM_NAME}} and {{ROOM_NAME}} and keeps the institution identity configurable.',
+      'Yes. Upload your .xlsx/.docx/.pdf format files in Templates. Auto Setup can also save uploaded format files, and next runs reuse existing templates automatically.',
   },
   {
-    question: 'Which formats can I download?',
+    question: 'Can I import multiple Excel files/sheets?',
     answer:
-      'Every seating-derived document can be produced as HTML, PDF, DOCX or XLSX. Supervision also exports CSV. Templates can be re-downloaded as PDF or DOCX from the Templates screen.',
+      'Yes. You can upload multiple student .xlsx files. If multiple sheets are detected, you can choose one sheet or import all sheets together.',
   },
   {
-    question: 'How do I get started?',
+    question: 'What happens after Auto Setup completes?',
     answer:
-      'Create your administrator account, enable two-factor authentication, then follow the five-step workflow on the dashboard.',
+      'Auto Setup creates/imports data, generates seating, saves documents in Documents, and auto-downloads the generated documents (updated data).',
   },
   {
-    question: 'Is this only for engineering colleges?',
+    question: 'Is the data encrypted / Supabase-ready?',
     answer:
-      'No. The institution name, code, logo and document templates are all configurable, so the same build works for any college or university examination cell.',
+      'Yes. The app is built for encrypted workspace records/files and includes Supabase integration support. Production deployment requires proper Supabase configuration and a secure server-side/RLS setup.',
   },
 ];
 
@@ -621,10 +621,10 @@ export function LandingPage() {
         <section className="border-y border-slate-200 bg-slate-50">
           <dl className="mx-auto grid w-full max-w-7xl grid-cols-2 gap-6 px-4 py-8 sm:px-6 lg:grid-cols-4 lg:px-8">
             {[
-              ['5', 'guided steps from import to document pack'],
-              ['4', 'download formats for every seating document'],
-              ['100%', 'of seating documents tied to a saved version'],
-              ['0', 'parallel spreadsheets to reconcile'],
+              ['1', 'Auto Setup wizard for end-to-end exam setup'],
+              ['Multi', 'file & sheet Excel import with validation'],
+              ['Auto', 'saved + downloaded documents after setup'],
+              ['Secure', 'encrypted, role-based workspace design'],
             ].map(([value, label]) => (
               <div key={label} className="text-center">
                 <dt className="sr-only">{label}</dt>
