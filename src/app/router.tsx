@@ -80,9 +80,6 @@ const VerifyOtpPage = lazy(() =>
 const EnrollTotpPage = lazy(() =>
   import('@/pages/auth/EnrollTotpPage').then(module => ({ default: module.EnrollTotpPage }))
 );
-const AuthCallbackPage = lazy(() =>
-  import('@/pages/auth/AuthCallbackPage').then(module => ({ default: module.AuthCallbackPage }))
-);
 
 export const router = createBrowserRouter(
   [
@@ -96,7 +93,6 @@ export const router = createBrowserRouter(
     { path: '/reset-password', element: <ResetPasswordPage /> },
     { path: '/verify-otp', element: withSuspense(<VerifyOtpPage />) },
     { path: '/enroll-2fa', element: withSuspense(<EnrollTotpPage />) },
-    { path: '/auth/callback', element: withSuspense(<AuthCallbackPage />) },
     { path: '/404', element: <NotFoundPage /> },
     {
       path: '/',
