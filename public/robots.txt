@@ -4,7 +4,7 @@ User-agent: *
 Allow: /VP_ECF/welcome
 Allow: /VP_ECF/login
 Allow: /VP_ECF/register
-Allow: /VP_ECF/
+Disallow: /VP_ECF/
 Allow: /welcome
 Allow: /login
 Allow: /register
