@@ -408,6 +408,7 @@ async function produceFile(input: ProduceInput): Promise<{ blob: Blob; format: D
     if (type === 'door_copy') return { blob: await buildDoorCopyWorkbook(rows, meta), format: 'xlsx' };
     if (type === 'attendance_sheet') return { blob: await buildAttendanceSheetWorkbook(rows, meta), format: 'xlsx' };
     if (type === 'gate_copy') return { blob: await buildXlsxFromRows('gate_copy', rows, meta), format: 'xlsx' };
+    if (type === 'seating_chart') return { blob: await buildXlsxFromRows('seating_chart', rows, meta), format: 'xlsx' };
     throw new Error('Format not uploaded/selected. Please upload and select the required format template.');
   }
 

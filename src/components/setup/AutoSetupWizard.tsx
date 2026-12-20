@@ -5,21 +5,38 @@ import { Button } from '@/components/ui/Button';
 import { Alert } from '@/components/ui/Feedback';
 import { Input, Select } from '@/components/ui/Input';
 import { useAsync } from '@/hooks/useAsync';
-import { readWorkbook, readSheetRows } from '@/services/excel/parser';
 import { autoMapColumns, type TargetField } from '@/services/excel/mapping';
 import { validateImportRows } from '@/services/excel/validation';
+import { classifyWorkbook, type UploadedWorkbook } from '@/services/excel/uploadClassifier';
 import { createDataset, getAllStudentsForDataset } from '@/services/repositories/students';
 import { createRoom, listRooms } from '@/services/repositories/rooms';
 import { createExamSession } from '@/services/repositories/exams';
 import { generateSeating } from '@/services/seating/engine';
-import { saveArrangement, getLatestArrangement } from '@/services/repositories/seating';
+import { buildImportedSeaters } from '@/services/seating/import';
+import { computeSeatingMetadata, saveArrangement, getLatestArrangement } from '@/services/repositories/seating';
+import {
+  createSupervisionDataset,
+  listAllocations,
+  listSupervisionDatasets,
+  saveAllocation,
+  supervisionCounts,
+} from '@/services/repositories/supervision';
+import { allocateSupervisors } from '@/services/supervision/engine';
 import { generateDocument, downloadDocument } from '@/services/documents/engine';
+import { generateSupervisionChartDocument } from '@/services/documents/supervisionDocument';
 import { createTemplate, listTemplates } from '@/services/repositories/templates';
 import { useExamStore } from '@/stores/useExamStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { notify } from '@/stores/useUIStore';
 import { toErrorMessage } from '@/utils/errors';
-import type { DocumentTemplate, Room } from '@/types';
+import { newId } from '@/utils/id';
+import type {
+  DocumentTemplate,
+  Room,
+  SupervisionAssignment,
+  SupervisionDataset,
+} from '@/types';
 import { FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
 import { DEPARTMENT_OPTIONS, DIVISION_OPTIONS } from '@/utils/departments';
 
@@ -44,17 +61,61 @@ function toBase64(file: File): Promise<string> {
   });
 }
 
+function templateTypeForUpload(upload: UploadedWorkbook): DocumentTemplate['type'] {
+  if (upload.kind === 'seating') return 'seating_chart';
+  if (upload.kind === 'supervision') return 'supervision_chart';
+  return 'source_file';
+}
+
+function uploadKindLabel(kind: UploadedWorkbook['kind']): string {
+  if (kind === 'seating') return 'Seating chart';
+  if (kind === 'supervision') return 'Supervision';
+  return 'Students';
+}
+
+/** Match a workbook availability column label (e.g. "21-Sep") to an ISO exam date. */
+function matchDateLabel(labels: string[], isoDate: string): string | undefined {
+  if (!labels.length) return undefined;
+  const date = new Date(`${isoDate}T12:00:00`);
+  if (Number.isNaN(date.getTime())) return undefined;
+  const day = date.getDate();
+  const monthShort = date.toLocaleString('en-US', { month: 'short' }).toLowerCase();
+  const monthLong = date.toLocaleString('en-US', { month: 'long' }).toLowerCase();
+  const monthNum = date.getMonth() + 1;
+  const iso = `${date.getFullYear()}-${String(monthNum).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+
+  const candidate = labels.find((label) => {
+    const text = label.trim().toLowerCase();
+    if (!text) return false;
+    if (/^\d{4}-\d{2}-\d{2}$/.test(text)) return text === iso;
+    const dayMatch = new RegExp(`(^|\\D)${day}(\\D|$)`).test(text);
+    const monthMatch = text.includes(monthShort) || text.includes(monthLong);
+    return dayMatch && monthMatch;
+  });
+  if (candidate) return candidate;
+
+  return labels.find((label) => {
+    const text = label.trim();
+    return new RegExp(`(^|\\D)0?${day}\\s*[/\\-.]\\s*0?${monthNum}(\\D|$)`).test(text);
+  });
+}
+
 export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   const loadExams = useExamStore((s) => s.load);
   const selectExam = useExamStore((s) => s.select);
   const settings = useSettingsStore((s) => s.settings);
+  const authUserId = useAuthStore((s) => s.user?.id) ?? 'auto-setup';
 
   const [step, setStep] = useState<Step>('upload');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const [files, setFiles] = useState<File[]>([]);
-  const file = files[0] ?? null;
+  const [uploads, setUploads] = useState<UploadedWorkbook[]>([]);
+  const studentUploads = uploads.filter((u) => u.kind === 'students');
+  const seatingUploads = uploads.filter((u) => u.kind === 'seating');
+  const supervisionUploads = uploads.filter((u) => u.kind === 'supervision');
+  const allSeatingRows = seatingUploads.flatMap((u) => u.seating ?? []);
+  const file = studentUploads[0]?.file ?? uploads[0]?.file ?? null;
   const [mapping, setMapping] = useState<Record<string, TargetField | ''>>({});
   const [headers, setHeaders] = useState<string[]>([]);
   const [rows, setRows] = useState<Record<string, string>[]>([]);
@@ -107,7 +168,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
     setStep('upload');
     setBusy(false);
     setError(null);
-    setFiles([]);
+    setUploads([]);
     setMapping({});
     setHeaders([]);
     setRows([]);
@@ -137,10 +198,28 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   }, [importMode, sheets, rows, headers, mapping]);
 
   const availableClasses = useMemo<string[]>(() => {
+    const classes = new Set<string>();
     const students = (validation as any)?.students ?? [];
-    return ([...new Set(students.map((s: any) => String(s.className || '')).filter(Boolean))] as string[])
-      .sort((a, b) => a.localeCompare(b));
-  }, [validation]);
+    for (const s of students) {
+      const value = String(s.className || '').trim();
+      if (value) classes.add(value);
+    }
+    for (const upload of uploads) {
+      for (const draft of upload.studentDrafts ?? []) {
+        const value = String(draft.className || '').trim();
+        if (value) classes.add(value);
+      }
+      for (const row of upload.seating ?? []) {
+        const value = String(row.className || '').trim();
+        if (value) classes.add(value);
+      }
+    }
+    return [...classes].sort((a, b) => a.localeCompare(b));
+  }, [validation, uploads]);
+
+  const hasStudentRows = Boolean(validation && validation.validRows > 0);
+  const hasImportableUpload =
+    hasStudentRows || allSeatingRows.length > 0 || supervisionUploads.length > 0;
 
   function loadSheet(sheet: { name: string; headers: string[]; rows: Record<string, string>[] }) {
     setHeaders(sheet.headers);
@@ -151,50 +230,117 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
 
   async function handleFiles(selected: File[]) {
     setError(null);
-    setFiles(selected);
-    if (selected.length === 0) return;
+    if (selected.length === 0) {
+      setUploads([]);
+      setSheets([]);
+      return;
+    }
     setBusy(true);
+    const classified: UploadedWorkbook[] = [];
+    const failures: string[] = [];
     try {
-      const loaded: { name: string; headers: string[]; rows: Record<string, string>[] }[] = [];
       for (const f of selected) {
-        const parsed = await readWorkbook(f);
-        for (const sh of parsed.sheets) {
+        try {
+          classified.push(await classifyWorkbook(f));
+        } catch (caught) {
+          failures.push(`${f.name}: ${toErrorMessage(caught)}`);
+        }
+      }
+      setUploads(classified);
+      if (classified.length === 0) {
+        setSheets([]);
+        setHeaders([]);
+        setRows([]);
+        setMapping({});
+        setSheetName('');
+        setError(failures.join(' · '));
+        return;
+      }
+
+      const studentFiles = classified.filter((u) => u.kind === 'students');
+      const nameCounts = new Map<string, number>();
+      for (const upload of studentFiles) {
+        for (const sheet of upload.sheets) {
+          nameCounts.set(sheet.name, (nameCounts.get(sheet.name) ?? 0) + 1);
+        }
+      }
+      const loaded: { name: string; headers: string[]; rows: Record<string, string>[] }[] = [];
+      for (const upload of studentFiles) {
+        const base = upload.file.name.replace(/\.[^.]+$/, '');
+        for (const sheet of upload.sheets) {
+          const needsPrefix = studentFiles.length > 1 || (nameCounts.get(sheet.name) ?? 0) > 1;
           loaded.push({
-            name: selected.length > 1 ? `${f.name.replace(/\.[^.]+$/, '')} — ${sh.name}` : sh.name,
-            headers: sh.headers,
-            rows: readSheetRows(parsed.workbook, sh.name),
+            name: needsPrefix ? `${base} — ${sheet.name}` : sheet.name,
+            headers: sheet.headers,
+            rows: sheet.rows,
           });
         }
       }
-      if (loaded.length === 0) throw new Error('No worksheet found in the selected file(s).');
       setSheets(loaded);
       setImportMode('single'); // if many sheets, ask user to choose single or all
-      loadSheet(loaded[0]);
-      setDatasetName((selected[0]?.name.replace(/\.[^.]+$/, '') || 'Auto Setup Students') + (selected.length > 1 ? ' (Multiple Files)' : ''));
+      if (loaded[0]) {
+        loadSheet(loaded[0]);
+      } else {
+        setHeaders([]);
+        setRows([]);
+        setMapping({});
+        setSheetName('');
+      }
 
-      // If only one sheet total, keep it as default for all rooms by prefilling class when detectable.
-      if (loaded.length === 1) {
-        const only = loaded[0];
-        const mapped = autoMapColumns(only.headers);
-        const v = validateImportRows(only.rows, mapped, [], { skipDuplicates: true } as any);
-        const classes = [...new Set(((v as any).students || []).map((s: any) => String(s.className || '')).filter(Boolean))] as string[];
-        const defaultClass = classes.length === 1 ? classes[0] : '';
-        if (defaultClass) {
-          setPresetRoomConfig((prev) => {
-            const next = { ...prev };
-            for (const k of Object.keys(next)) next[k] = { ...next[k], className: next[k].className || defaultClass };
-            return next;
-          });
+      const firstFile = (studentFiles[0] ?? classified[0])!.file;
+      setDatasetName(
+        (firstFile.name.replace(/\.[^.]+$/, '') || 'Auto Setup Students') +
+          (classified.length > 1 ? ' (Multiple Files)' : '')
+      );
+
+      // Reflect every uploaded data file in Templates immediately.
+      for (const upload of classified) {
+        try {
+          await saveUploadedAsTemplate(upload.file, templateTypeForUpload(upload), true);
+        } catch {
+          /* template mirroring is non-fatal */
         }
       }
-    } catch (e) {
-      setError(toErrorMessage(e));
+
+      // If all student uploads resolve to one class, prefill the room class.
+      const classes = [
+        ...new Set(
+          studentFiles
+            .flatMap((upload) => upload.studentDrafts ?? [])
+            .map((student) => String(student.className || '').trim())
+            .filter(Boolean)
+        ),
+      ];
+      const defaultClass = classes.length === 1 ? classes[0]! : '';
+      if (defaultClass) {
+        setPresetRoomConfig((prev) => {
+          const next = { ...prev };
+          for (const k of Object.keys(next)) next[k] = { ...next[k], className: next[k].className || defaultClass };
+          return next;
+        });
+      }
+
+      if (failures.length > 0) {
+        setError(failures.join(' · '));
+      }
     } finally {
       setBusy(false);
     }
   }
 
-  async function saveUploadedAsTemplate(selected: File, type: DocumentTemplate['type'] = 'source_file') {
+  async function saveUploadedAsTemplate(
+    selected: File,
+    type: DocumentTemplate['type'] = 'source_file',
+    dedupe = false
+  ) {
+    if (dedupe) {
+      try {
+        const existing = await listTemplates();
+        if (existing.some((t) => t.sourceFileName === selected.name && t.type === type)) return;
+      } catch {
+        /* fall through and try the save */
+      }
+    }
     const ext = (selected.name.split('.').pop() || '').toLowerCase();
     if (!['xlsx', 'docx', 'pdf'].includes(ext)) {
       throw new Error(`Unsupported format file type: .${ext || 'unknown'}`);
@@ -233,63 +379,123 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   }
 
   async function runAutoSetup() {
-    if (files.length === 0) { setError('Upload at least one student Excel file first.'); return; }
-    if (!validation || validation.validRows === 0) { setError('No valid student rows found. Check column mapping.'); return; }
+    if (uploads.length === 0) {
+      setError('Upload at least one workbook (.xlsx): student list, seating chart or supervision chart.');
+      return;
+    }
+    if (!hasImportableUpload) {
+      setError(
+        'No usable data was found in the uploaded workbooks. Upload a student list, seating chart or supervision workbook (or check the selected sheet/mapping).'
+      );
+      return;
+    }
     if (formatFiles.length > 20) { setError('Too many format files selected (max 20).'); return; }
     const tooLarge = formatFiles.find((f) => f.size > 20 * 1024 * 1024);
     if (tooLarge) { setError(`Format file "${tooLarge.name}" is larger than 20 MB.`); return; }
     setBusy(true);
     setError(null);
+    const warnings: string[] = [];
     try {
-      for (const f of files) {
-        try { await saveUploadedAsTemplate(f, 'source_file'); } catch { /* non-fatal for student source */ }
+      // 1. Mirror every uploaded data file + format file into Templates.
+      for (const upload of uploads) {
+        try { await saveUploadedAsTemplate(upload.file, templateTypeForUpload(upload), true); } catch { /* non-fatal */ }
       }
       for (const f of formatFiles) {
-        await saveUploadedAsTemplate(f, guessTemplateType(f.name)); // strict: validates type/size
+        await saveUploadedAsTemplate(f, guessTemplateType(f.name), true); // strict: validates type/size
       }
 
       const baseName = datasetName.trim() || 'Auto Setup Students';
       const academicYear = settings.defaultAcademicYear || '2025-2026';
       const semester = settings.defaultSemester || 1;
 
-      // When all sheets are selected, save each sheet as its own dataset (separately)
-      // so every sheet is added to the student database individually.
-      if (importMode === 'all' && sheets.length > 1) {
-        for (const sh of sheets) {
-          const m = autoMapColumns(sh.headers);
-          const v = validateImportRows(sh.rows, m, [], { skipDuplicates: true });
-          if (v.validRows === 0) continue;
-          await createDataset({
-            name: `${baseName} — ${sh.name}`,
-            academicYear,
-            semester,
-            fileName: file.name,
-            fileHash: `${file.name}-${file.size}-${file.lastModified}-${sh.name}`,
-            students: (v.students || []).map((s: any) => ({ ...s, department: s.department || department || undefined, division: s.division || division || undefined })),
+      // 2. Students module: create the dataset(s) from student sheets.
+      let ds: Awaited<ReturnType<typeof createDataset>> | undefined;
+      let finalStudentCount = 0;
+      const studentSource = studentUploads[0];
+      if (hasStudentRows && validation) {
+        // When all sheets are selected, save each sheet as its own dataset
+        // (separately) so every sheet is added to the student database.
+        if (importMode === 'all' && sheets.length > 1) {
+          for (const sh of sheets) {
+            const m = autoMapColumns(sh.headers);
+            const v = validateImportRows(sh.rows, m, [], { skipDuplicates: true });
+            if (v.validRows === 0) continue;
+            await createDataset({
+              name: `${baseName} — ${sh.name}`,
+              academicYear,
+              semester,
+              fileName: studentSource?.file.name ?? file?.name ?? sh.name,
+              fileHash: `${studentSource?.file.name ?? file?.name}-${studentSource?.file.size ?? file?.size ?? 0}-${studentSource?.file.lastModified ?? file?.lastModified ?? 0}-${sh.name}`,
+              students: (v.students || []).map((s: any) => ({ ...s, department: s.department || department || undefined, division: s.division || division || undefined })),
+            });
+          }
+        }
+
+        const finalStudents = (validation.students || []).map((s: any) => ({
+          ...s,
+          department: s.department || department || undefined,
+          division: s.division || division || undefined,
+        }));
+        finalStudentCount = finalStudents.length;
+
+        // Combined dataset used for this exam setup (all selected sheets together).
+        ds = await createDataset({
+          name: importMode === 'all' && sheets.length > 1 ? `${baseName} (All Sheets)` : baseName,
+          academicYear,
+          semester,
+          fileName: studentSource?.file.name ?? file?.name ?? 'students.xlsx',
+          fileHash: studentSource?.fileHash ?? `${file?.name}-${file?.size}-${file?.lastModified}`,
+          students: finalStudents,
+        });
+      } else if (allSeatingRows.length > 0) {
+        // No student workbook: derive the student records from the seating chart.
+        const seen = new Set<string>();
+        const drafts = [] as Array<{
+          registerNumber: string;
+          name: string;
+          className: string;
+          department?: string;
+          division?: string;
+        }>;
+        for (const row of allSeatingRows) {
+          const roll = row.registerNumber.trim();
+          if (!roll || seen.has(roll.toLowerCase())) continue;
+          seen.add(roll.toLowerCase());
+          drafts.push({
+            registerNumber: roll,
+            name: row.name || roll,
+            className: row.className || 'Imported',
+            department: department || undefined,
+            division: division || undefined,
           });
         }
+        finalStudentCount = drafts.length;
+        const source = seatingUploads[0];
+        ds = await createDataset({
+          name: `${baseName} (from seating chart)`,
+          academicYear,
+          semester,
+          fileName: source?.file.name ?? 'seating-chart.xlsx',
+          fileHash: source?.fileHash ?? `${Date.now()}`,
+          students: drafts,
+        });
+      } else {
+        // Supervision-only import: still create the exam workspace dataset.
+        const source = uploads[0];
+        ds = await createDataset({
+          name: `${baseName} (supervision import)`,
+          academicYear,
+          semester,
+          fileName: source?.file.name ?? 'supervision.xlsx',
+          fileHash: source?.fileHash ?? `${Date.now()}`,
+          students: [],
+        });
       }
 
-      const finalStudents = (validation.students || []).map((s: any) => ({
-        ...s,
-        department: s.department || department || undefined,
-        division: s.division || division || undefined,
-      }));
-
-      // Combined dataset used for this exam setup (all selected sheets together).
-      const ds = await createDataset({
-        name: importMode === 'all' && sheets.length > 1 ? `${baseName} (All Sheets)` : baseName,
-        academicYear,
-        semester,
-        fileName: file.name,
-        fileHash: `${file.name}-${file.size}-${file.lastModified}`,
-        students: finalStudents,
-      });
-
+      // 3. Blocks & rooms (auto create presets when the workspace has none).
       let rooms: Room[] = existingRooms;
       if (rooms.length === 0) {
         const created: Room[] = [];
-
         const selected = ROOM_PRESETS.flatMap((g) => g.rooms
           .filter((r) => selectedPresetRooms[`${g.block}__${r.name}`])
           .map((r) => ({ block: g.block, name: r.name, capacity: r.capacity })));
@@ -317,10 +523,11 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         rooms = created;
       }
 
+      // 4. Examination.
       const exam = await createExamSession({
         name: examName.trim() || 'New Examination',
-        academicYear: settings.defaultAcademicYear || '2025-2026',
-        semester: settings.defaultSemester || 1,
+        academicYear,
+        semester,
         examType: 'internal',
         date: examDate,
         session,
@@ -333,47 +540,152 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       } as any);
 
       const students = await getAllStudentsForDataset(ds.id);
-      const seatingResult = generateSeating({
-        students,
-        rooms,
-        config: {
-          strategy: 'serial',
-          roomFillOrder: 'capacity-desc',
-          studentsPerBench: 1,
-          alternateClasses: false,
-          skipEmptySeats: false,
-          fillGaps: false,
-          strictCapacity: true,
-        } as any,
-        examSessionId: exam.id,
-        assignedBy: 'auto-setup',
-        version: 1,
-      });
 
-      await saveArrangement({
-        examSessionId: exam.id,
-        seaters: seatingResult.seaters,
-        strategy: 'sequential',
-        strategyConfig: {
+      // 5. Supervision module: save every uploaded supervision dataset and
+      //    allocate supervisors for the exam date when a date column matches.
+      const importedSupervisionDatasets: SupervisionDataset[] = [];
+      if (supervisionUploads.length > 0) {
+        const existingSupervision = await listSupervisionDatasets();
+        for (const upload of supervisionUploads) {
+          const parsed = upload.supervision;
+          if (!parsed) continue;
+          let dataset = existingSupervision.find((item) => item.fileHash === upload.fileHash);
+          if (!dataset) {
+            dataset = await createSupervisionDataset({
+              title: parsed.title,
+              dates: parsed.dates,
+              departments: parsed.departments,
+              availability: parsed.availability,
+              sourceFileName: upload.file.name,
+              fileHash: upload.fileHash,
+            });
+            existingSupervision.push(dataset);
+          }
+          if (!importedSupervisionDatasets.some((item) => item.id === dataset!.id)) {
+            importedSupervisionDatasets.push(dataset);
+          }
+
+          const dateLabel = matchDateLabel(parsed.dates, examDate);
+          if (dateLabel && rooms.length > 0) {
+            try {
+              const existingLoad = await supervisionCounts(dataset.id);
+              const plan = allocateSupervisors(dataset, rooms, dateLabel, existingLoad, 1);
+              const assignments: SupervisionAssignment[] = [
+                ...plan.roomAssignments.map((entry) => ({
+                  id: newId(),
+                  facultyId: entry.facultyId,
+                  kind: 'room' as const,
+                  roomId: entry.roomId,
+                  roomName: entry.roomName,
+                  block: entry.block,
+                })),
+                ...plan.relief.map((entry) => ({
+                  id: newId(),
+                  facultyId: entry.facultyId,
+                  kind: 'relief' as const,
+                })),
+              ];
+              if (assignments.length > 0) {
+                await saveAllocation({
+                  datasetId: dataset.id,
+                  examSessionId: exam.id,
+                  date: examDate,
+                  session,
+                  dateLabel,
+                  assignments,
+                  createdBy: authUserId,
+                });
+              }
+            } catch (caught) {
+              warnings.push(`Supervision allocation for "${dataset.title}" failed: ${toErrorMessage(caught)}`);
+            }
+          }
+        }
+      }
+
+      // 6. Seating Chart module: imported seating charts win; otherwise
+      //    generate the arrangement from the students + rooms as before.
+      let arrangement = undefined as Awaited<ReturnType<typeof saveArrangement>> | undefined;
+      if (seatingUploads.length > 0) {
+        for (const upload of seatingUploads) {
+          try {
+            const rows = upload.seating ?? [];
+            if (rows.length === 0) continue;
+            const latest = await getLatestArrangement(exam.id);
+            const version = (latest?.version ?? 0) + 1;
+            const importedSeaters = buildImportedSeaters({
+              rows,
+              students,
+              rooms,
+              examSessionId: exam.id,
+              version,
+              assignedBy: authUserId,
+            });
+            if (importedSeaters.length === 0) {
+              warnings.push(`Seating chart "${upload.file.name}" had no rows matching known rooms.`);
+              continue;
+            }
+            arrangement = await saveArrangement({
+              examSessionId: exam.id,
+              seaters: importedSeaters,
+              strategy: 'sequential',
+              strategyConfig: { strategy: 'sequential', skipEmptySeats: false } as any,
+              metadata: computeSeatingMetadata(importedSeaters, rooms),
+              generatedBy: authUserId,
+              changeType: 'generated',
+              changeDescription: `Imported seating chart from ${upload.file.name}`,
+            });
+          } catch (caught) {
+            warnings.push(`Seating chart "${upload.file.name}" could not be imported: ${toErrorMessage(caught)}`);
+          }
+        }
+      }
+      if (!arrangement && students.length > 0 && rooms.length > 0) {
+        const seatingResult = generateSeating({
+          students,
+          rooms,
+          config: {
+            strategy: 'serial',
+            roomFillOrder: 'capacity-desc',
+            studentsPerBench: 1,
+            alternateClasses: false,
+            skipEmptySeats: false,
+            fillGaps: false,
+            strictCapacity: true,
+          } as any,
+          examSessionId: exam.id,
+          assignedBy: authUserId,
+          version: 1,
+        });
+
+        arrangement = await saveArrangement({
+          examSessionId: exam.id,
+          seaters: seatingResult.seaters,
           strategy: 'sequential',
-          skipEmptySeats: false,
-        } as any,
-        metadata: {
-          totalStudents: students.length,
-          totalAssigned: seatingResult.seaters.length,
-          totalUnassigned: seatingResult.unassigned.length,
-          roomsUsed: seatingResult.usedRooms.length,
-          generationTimeMs: 0,
-          warnings: seatingResult.unassigned.length > 0 ? [`${seatingResult.unassigned.length} student(s) could not be seated.`] : [],
-        } as any,
-        generatedBy: 'auto-setup',
-        changeType: 'generated',
-        changeDescription: 'Auto setup generated seating',
-      });
+          strategyConfig: {
+            strategy: 'sequential',
+            skipEmptySeats: false,
+          } as any,
+          metadata: {
+            totalStudents: students.length,
+            totalAssigned: seatingResult.seaters.length,
+            totalUnassigned: seatingResult.unassigned.length,
+            roomsUsed: seatingResult.usedRooms.length,
+            generationTimeMs: 0,
+            warnings: seatingResult.unassigned.length > 0 ? [`${seatingResult.unassigned.length} student(s) could not be seated.`] : [],
+          } as any,
+          generatedBy: authUserId,
+          changeType: 'generated',
+          changeDescription: 'Auto setup generated seating',
+        });
+      }
+      arrangement = arrangement ?? (await getLatestArrangement(exam.id));
 
-      const arrangement = await getLatestArrangement(exam.id);
-      const docTypes = ['gate_copy', 'door_copy', 'attendance_sheet', 'supervision_chart'] as const;
+      // 7. Documents module: generate + save every output (seating chart,
+      //    gate copy, door copy, attendance sheet, supervision chart).
+      const generatedDocuments: Array<{ fileName: string; blob: Blob }> = [];
       if (arrangement) {
+        const docTypes = ['seating_chart', 'gate_copy', 'door_copy', 'attendance_sheet'] as const;
         for (const type of docTypes) {
           try {
             const res = await generateDocument({
@@ -381,21 +693,48 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
               settings,
               arrangement,
               type,
-              generatedBy: 'auto-setup',
+              generatedBy: authUserId,
               filters: {},
             } as any);
             if (res?.document) {
+              generatedDocuments.push({ fileName: res.document.fileName, blob: res.blob });
               try { await downloadDocument(res.document); } catch { /* download may be blocked by browser */ }
             }
-          } catch {
-            // continue; generation may require specific context/templates
+          } catch (caught) {
+            warnings.push(`Document "${type}" was not generated: ${toErrorMessage(caught)}`);
           }
+        }
+      }
+
+      for (const dataset of importedSupervisionDatasets) {
+        try {
+          const allocations = await listAllocations(dataset.id);
+          const doc = await generateSupervisionChartDocument({
+            exam,
+            dataset,
+            allocations,
+            generatedBy: authUserId,
+            arrangementId: arrangement?.id,
+            sourceSeatingVersion: arrangement?.version,
+          });
+          generatedDocuments.push({ fileName: doc.fileName, blob: new Blob() });
+          try { await downloadDocument(doc); } catch { /* download may be blocked by browser */ }
+        } catch (caught) {
+          warnings.push(`Supervision chart document for "${dataset.title}" was not generated: ${toErrorMessage(caught)}`);
         }
       }
 
       await loadExams();
       selectExam(exam.id);
-      notify.success('Auto setup complete', `Exam "${exam.name}" created with seating and documents.`);
+      const summary = [
+        `${finalStudentCount} student(s)`,
+        `${importedSupervisionDatasets.length} supervision dataset(s)`,
+        `${generatedDocuments.length} document(s) saved to Documents`,
+      ].join(' · ');
+      notify.success('Auto setup complete', `Exam "${exam.name}" created — ${summary}.`);
+      if (warnings.length > 0) {
+        notify.warning('Auto setup completed with warnings', warnings[0]!);
+      }
       onCompleted();
       onClose();
     } catch (e) {
@@ -405,14 +744,14 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
     }
   }
 
-  const canNextFromUpload = Boolean(file && validation && validation.validRows > 0);
+  const canNextFromUpload = hasImportableUpload;
 
   return (
     <Modal open={open} onClose={busy ? () => {} : onClose} title="Auto Setup Wizard" size="lg">
       <div className="space-y-5">
         <div className="flex items-center gap-2 text-sm text-slate-600">
           <Sparkles className="h-4 w-4 text-emerald-600" />
-          <span>Upload once. We’ll import students, set up rooms, create an exam, generate seating, and prepare documents.</span>
+          <span>Upload student lists, seating charts and supervision charts together. Each file is detected and saved to its module, rooms/exam are created, and generated documents are saved in Documents.</span>
         </div>
 
         <div className="grid grid-cols-6 gap-2 text-xs">
@@ -435,7 +774,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         {step === 'upload' && (
           <div className="space-y-4">
             <div className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/50 p-5">
-              <label className="block text-sm font-medium text-slate-800 mb-2">Student Excel file(s) (.xlsx)</label>
+              <label className="block text-sm font-medium text-slate-800 mb-2">Upload data workbooks (.xlsx)</label>
               <input
                 type="file"
                 accept=".xlsx"
@@ -443,15 +782,31 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 onChange={(e) => void handleFiles(Array.from(e.target.files ?? []))}
                 className="block w-full text-sm"
               />
-              <p className="mt-2 text-xs text-slate-500">Upload one or more student workbooks. Uploaded files will also be saved in Templates as source files.</p>
+              <p className="mt-2 text-xs text-slate-500">
+                Upload student list(s), seating chart(s) and supervision chart(s) together — each file is detected automatically and saved to its module (Students / Seating Chart / Supervision). Uploaded files are also mirrored in Templates.
+              </p>
             </div>
-            {files.length > 0 && (
-              <div className="rounded-lg bg-white border p-3 text-sm text-slate-700 space-y-1">
-                <div className="font-medium flex items-center gap-2"><FileSpreadsheet className="h-4 w-4 text-emerald-600" />{files.length} file(s) selected</div>
-                <ul className="text-xs text-slate-500 list-disc pl-5">
-                  {files.map((f) => <li key={f.name+f.size}>{f.name}</li>)}
+            {uploads.length > 0 && (
+              <div className="rounded-lg bg-white border p-3 text-sm text-slate-700 space-y-2">
+                <div className="font-medium flex items-center gap-2"><FileSpreadsheet className="h-4 w-4 text-emerald-600" />{uploads.length} file(s) classified</div>
+                <ul className="text-xs text-slate-600 space-y-1">
+                  {uploads.map((u) => (
+                    <li key={u.file.name + u.file.size} className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium text-slate-800">{u.file.name}</span>
+                      <span className={`rounded-full px-2 py-0.5 font-semibold ${u.kind === 'students' ? 'bg-emerald-100 text-emerald-800' : u.kind === 'seating' ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>
+                        {uploadKindLabel(u.kind)}
+                      </span>
+                      <span className="text-slate-500">
+                        {u.kind === 'students'
+                          ? `${u.sheets.length} sheet(s)`
+                          : u.kind === 'seating'
+                            ? `${u.seating?.length ?? 0} row(s)`
+                            : `${(u.supervision?.departments ?? []).reduce((n, d) => n + d.faculties.length, 0)} faculty`}
+                      </span>
+                    </li>
+                  ))}
                 </ul>
-                <div className="text-xs text-slate-500">{sheets.length} sheet{sheets.length === 1 ? '' : 's'} detected total</div>
+                <div className="text-xs text-slate-500">{sheets.length} student sheet{sheets.length === 1 ? '' : 's'} ready to import</div>
               </div>
             )}
             <Input label="Dataset name" value={datasetName} onChange={(e) => setDatasetName(e.target.value)} />
@@ -461,7 +816,12 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         {step === 'sheets' && (
           <div className="space-y-4">
             {!file || sheets.length === 0 ? (
-              <Alert tone="warning">Upload a student Excel file first.</Alert>
+              <Alert tone="info">
+                No student-list workbook detected. {seatingUploads.length > 0 ? `${allSeatingRows.length} seating-chart row(s)` : ''}
+                {seatingUploads.length > 0 && supervisionUploads.length > 0 ? ' and ' : ''}
+                {supervisionUploads.length > 0 ? `${supervisionUploads.length} supervision workbook(s)` : ''}
+                {seatingUploads.length === 0 && supervisionUploads.length === 0 ? ' Upload a student workbook to import students.' : ' will be saved directly to their modules.'}
+              </Alert>
             ) : (
               <div className="rounded-lg bg-white border p-3 space-y-3">
                 <div className="font-medium flex items-center gap-2 text-sm text-slate-700"><FileSpreadsheet className="h-4 w-4 text-emerald-600" />{file.name}</div>
@@ -628,13 +988,15 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
             <div className="rounded-xl border bg-white p-4">
               <div className="font-semibold text-slate-900 mb-2 flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" />Ready to run</div>
               <ul className="text-sm text-slate-700 space-y-1">
-                <li>• Students: <b>{validation?.validRows ?? 0}</b> valid rows from <b>{file?.name}</b>{importMode === 'all' ? <> (all {sheets.length} sheets together + each sheet saved separately)</> : null}</li>
+                <li>• Students: <b>{validation?.validRows ?? 0}</b> valid rows{file ? <> from <b>{file.name}</b></> : null}{importMode === 'all' ? <> (all {sheets.length} sheets together + each sheet saved separately)</> : null}</li>
+                <li>• Seating chart uploads: <b>{seatingUploads.length > 0 ? `${seatingUploads.length} file(s), ${allSeatingRows.length} row(s)` : 'generated from students'}</b></li>
+                <li>• Supervision uploads: <b>{supervisionUploads.length > 0 ? `${supervisionUploads.length} file(s)` : 'none'}</b></li>
                 <li>• Rooms: <b>{existingRooms.length > 0
                   ? `${existingRooms.length} existing`
                   : `${ROOM_PRESETS.flatMap((g) => g.rooms.map((r) => `${g.block}__${r.name}`)).filter((k) => selectedPresetRooms[k]).length} selected preset room(s) (fixed max benches per room)`}</b></li>
                 <li>• Exam: <b>{examName}</b> on <b>{examDate}</b> ({session})</li>
                 <li>• Output: seating + gate copy + door copy + attendance + supervision (saved in Documents & auto-downloaded)</li>
-                <li>• Uploaded file will be saved in Templates</li>
+                <li>• Uploaded data files will be saved in their modules and mirrored in Templates</li>
                 <li>• Format files: <b>{formatFiles.length > 0 ? `${formatFiles.length} file(s) will be saved as templates` : (hasTemplates ? `using ${(templatesAsync.data ?? []).length} existing template(s)` : 'none')}</b></li>
               </ul>
             </div>
@@ -668,7 +1030,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                   step === 'rooms' ? 'exam' :
                   'review'
                 )}
-                disabled={busy || (step === 'upload' && !file) || (step === 'sheets' && !canNextFromUpload) || (step === 'formats' && !hasTemplates && formatFiles.length === 0)}
+                disabled={busy || (step === 'upload' && uploads.length === 0) || (step === 'sheets' && !canNextFromUpload) || (step === 'formats' && !hasTemplates && formatFiles.length === 0)}
               >
                 Next <ArrowRight className="h-4 w-4 ml-1" />
               </Button>
