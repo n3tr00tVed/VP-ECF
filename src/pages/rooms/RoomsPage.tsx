@@ -37,7 +37,7 @@ interface RoomFormState {
   block: string;
   roomNumber: string;
   name: string;
-  assignedClass: string;
+  assignedClasses: string[];
   building: string;
   floor: string;
   benches: string;
@@ -55,7 +55,7 @@ function emptyRoomForm(block = ''): RoomFormState {
     block,
     roomNumber: '',
     name: '',
-    assignedClass: '',
+    assignedClasses: [],
     building: '',
     floor: '0',
     benches: '4',
@@ -125,7 +125,8 @@ function buildRoomDraft(form: RoomFormState): RoomDraft {
     block: form.block,
     roomNumber: form.roomNumber.trim(),
     name: form.name.trim(),
-    assignedClass: form.assignedClass.trim() || undefined,
+    assignedClass: form.assignedClasses[0],
+    assignedClasses: form.assignedClasses,
     building: form.building.trim() || undefined,
     floor: Number(form.floor),
     capacity: Number(form.capacity),
@@ -185,7 +186,15 @@ export function RoomsPage() {
     const all = (await Promise.all(datasets.map((d) => getAllStudentsForDataset(d.id)))).flat();
     return [...new Set(all.map((s) => s.className).filter(Boolean))].sort((a,b)=>a.localeCompare(b));
   }, []);
-  const classOptions = useMemo(() => [{ value: '', label: 'No class / select class' }, ...(classesState.data ?? []).map((c) => ({ value: c, label: c }))], [classesState.data]);
+  const classOptions = useMemo(() => {
+    const classes = new Set<string>(classesState.data ?? []);
+    for (const room of rooms) {
+      for (const value of room.assignedClasses ?? (room.assignedClass ? [room.assignedClass] : [])) {
+        if (value.trim()) classes.add(value.trim());
+      }
+    }
+    return [...classes].sort((a, b) => a.localeCompare(b));
+  }, [classesState.data, rooms]);
 
   const [blockFilter, setBlockFilter] = useState('all');
   const [search, setSearch] = useState('');
@@ -384,7 +393,11 @@ export function RoomsPage() {
       block: room.block,
       roomNumber: room.roomNumber,
       name: room.name,
-      assignedClass: (room as any).assignedClass ?? '',
+      assignedClasses: room.assignedClasses?.length
+        ? [...room.assignedClasses]
+        : room.assignedClass
+          ? [room.assignedClass]
+          : [],
       building: room.building ?? '',
       floor: String(room.floor),
       benches: String(room.benches),
@@ -472,6 +485,25 @@ export function RoomsPage() {
           </p>
         </div>
       ),
+    },
+    {
+      key: 'assignedClasses',
+      header: 'Classes',
+      render: (_value, row) => {
+        const list = row.assignedClasses?.length
+          ? row.assignedClasses
+          : row.assignedClass
+            ? [row.assignedClass]
+            : [];
+        if (list.length === 0) return <span className="text-slate-400">—</span>;
+        return (
+          <div className="flex flex-wrap gap-1">
+            {list.map((className) => (
+              <Badge key={className} tone="primary">{className}</Badge>
+            ))}
+          </div>
+        );
+      },
     },
     {
       key: 'capacity',
@@ -921,13 +953,39 @@ export function RoomsPage() {
               placeholder="e.g. Physics Lab"
               onChange={event => setRoomForm(form => ({ ...form, name: event.target.value }))}
             />
-            <Select
-              label="Class"
-              value={roomForm.assignedClass}
-              options={classOptions}
-              onChange={event => setRoomForm(form => ({ ...form, assignedClass: event.target.value }))}
-              hint="Optional: assign this room to a class."
-            />
+            <div className="sm:col-span-2">
+              <Field label="Classes" htmlFor="room-classes" hint="Tick all classes that can use this room.">
+                <div
+                  id="room-classes"
+                  className="max-h-40 overflow-y-auto rounded-lg border border-slate-200 bg-white p-2 grid gap-1 sm:grid-cols-3"
+                >
+                  {classOptions.length === 0 ? (
+                    <p className="text-xs text-slate-400 sm:col-span-3">
+                      No classes found in student data yet. Import students first.
+                    </p>
+                  ) : (
+                    classOptions.map((className) => {
+                      const checked = roomForm.assignedClasses.includes(className);
+                      return (
+                        <Checkbox
+                          key={className}
+                          label={className}
+                          checked={checked}
+                          onChange={event =>
+                            setRoomForm(form => ({
+                              ...form,
+                              assignedClasses: event.target.checked
+                                ? [...form.assignedClasses, className]
+                                : form.assignedClasses.filter(item => item !== className),
+                            }))
+                          }
+                        />
+                      );
+                    })
+                  )}
+                </div>
+              </Field>
+            </div>
             <Input
               label="Building"
               value={roomForm.building}

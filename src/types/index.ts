@@ -130,8 +130,10 @@ export interface Room {
   roomNumber: string;
   /** Descriptive room name (e.g., "Physics Lab"). */
   name: string;
-  /** Optional class assigned to this room. */
+  /** Optional class assigned to this room (legacy single-class field). */
   assignedClass?: string;
+  /** Classes assigned to this room (one room can host multiple classes). */
+  assignedClasses?: string[];
   building?: string;
   floor: number;
   capacity: number;

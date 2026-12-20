@@ -8,7 +8,7 @@ import { useAsync } from '@/hooks/useAsync';
 import { autoMapColumns, type TargetField } from '@/services/excel/mapping';
 import { validateImportRows } from '@/services/excel/validation';
 import { classifyWorkbook, type UploadedWorkbook } from '@/services/excel/uploadClassifier';
-import { createDataset, getAllStudentsForDataset } from '@/services/repositories/students';
+import { createDataset, getAllStudentsForDataset, listDatasets } from '@/services/repositories/students';
 import { createRoom, listRooms } from '@/services/repositories/rooms';
 import { createExamSession } from '@/services/repositories/exams';
 import { generateSeating } from '@/services/seating/engine';
@@ -132,9 +132,9 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
     for (const g of ROOM_PRESETS) for (const r of g.rooms) m[`${g.block}__${r.name}`] = true;
     return m;
   });
-  const [presetRoomConfig, setPresetRoomConfig] = useState<Record<string, { benches: number; className: string }>>(() => {
-    const m: Record<string, { benches: number; className: string }> = {};
-    for (const g of ROOM_PRESETS) for (const r of g.rooms) m[`${g.block}__${r.name}`] = { benches: r.capacity, className: '' };
+  const [presetRoomConfig, setPresetRoomConfig] = useState<Record<string, { benches: number; classes: string[] }>>(() => {
+    const m: Record<string, { benches: number; classes: string[] }> = {};
+    for (const g of ROOM_PRESETS) for (const r of g.rooms) m[`${g.block}__${r.name}`] = { benches: r.capacity, classes: [] };
     return m;
   });
 
@@ -146,6 +146,11 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
 
   const roomsAsync = useAsync(() => listRooms(), []);
   const existingRooms = roomsAsync.data ?? [];
+  const allClassesAsync = useAsync(async () => {
+    const datasets = await listDatasets();
+    const all = (await Promise.all(datasets.map((d) => getAllStudentsForDataset(d.id)))).flat();
+    return [...new Set(all.map((s) => s.className).filter(Boolean))].sort((a, b) => a.localeCompare(b));
+  }, []);
   const templatesAsync = useAsync(() => listTemplates(), []);
   const hasTemplates = (templatesAsync.data ?? []).length > 0;
 
@@ -153,6 +158,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
     if (open) {
       templatesAsync.reload();
       roomsAsync.reload();
+      allClassesAsync.reload();
     }
   }, [open]);
 
@@ -199,6 +205,14 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
 
   const availableClasses = useMemo<string[]>(() => {
     const classes = new Set<string>();
+    for (const value of allClassesAsync.data ?? []) {
+      if (value.trim()) classes.add(value.trim());
+    }
+    for (const room of existingRooms) {
+      for (const value of room.assignedClasses ?? (room.assignedClass ? [room.assignedClass] : [])) {
+        if (value.trim()) classes.add(value.trim());
+      }
+    }
     const students = (validation as any)?.students ?? [];
     for (const s of students) {
       const value = String(s.className || '').trim();
@@ -215,7 +229,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       }
     }
     return [...classes].sort((a, b) => a.localeCompare(b));
-  }, [validation, uploads]);
+  }, [validation, uploads, allClassesAsync.data, existingRooms]);
 
   const hasStudentRows = Boolean(validation && validation.validRows > 0);
   const hasImportableUpload =
@@ -315,7 +329,12 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       if (defaultClass) {
         setPresetRoomConfig((prev) => {
           const next = { ...prev };
-          for (const k of Object.keys(next)) next[k] = { ...next[k], className: next[k].className || defaultClass };
+          for (const k of Object.keys(next)) {
+            next[k] = {
+              ...next[k],
+              classes: next[k].classes.length > 0 ? next[k].classes : [defaultClass],
+            };
+          }
           return next;
         });
       }
@@ -502,13 +521,15 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         if (selected.length === 0) throw new Error('Select at least one room.');
         for (const item of selected) {
           const key = `${item.block}__${item.name}`;
-          const cfg = presetRoomConfig[key] ?? { benches: item.capacity, className: '' };
+          const cfg = presetRoomConfig[key] ?? { benches: item.capacity, classes: [] };
           const roomCap = Math.min(Math.max(1, Number(cfg.benches) || item.capacity), item.capacity);
+          const assignedClasses = cfg.classes.filter(Boolean);
           const room = await createRoom({
             name: item.name,
             roomNumber: item.name,
             block: item.block,
-            assignedClass: cfg.className || undefined,
+            assignedClass: assignedClasses[0] || undefined,
+            assignedClasses,
             floor: item.block === 'Second Floor' ? 2 : 0,
             capacity: roomCap,
             benches: roomCap,
@@ -928,9 +949,11 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                         {group.rooms.map((r) => {
                           const key = `${group.block}__${r.name}`;
                           const selected = Boolean(selectedPresetRooms[key]);
-                          const cfg = presetRoomConfig[key] ?? { benches: r.capacity, className: '' };
+                          const cfg = presetRoomConfig[key] ?? { benches: r.capacity, classes: [] };
+                          const maxBenches = r.capacity;
+                          const benches = Math.min(Math.max(1, cfg.benches || maxBenches), maxBenches);
                           return (
-                            <div key={key} className={`grid gap-2 items-end rounded-md border px-2 py-2 sm:grid-cols-[auto_90px_minmax(0,1fr)_140px] ${selected ? 'bg-emerald-50/40 border-emerald-100' : 'bg-slate-50 border-slate-100 opacity-70'}`}>
+                            <div key={key} className={`grid gap-2 items-start rounded-md border px-2 py-2 sm:grid-cols-[auto_90px_minmax(0,1fr)_150px] ${selected ? 'bg-emerald-50/40 border-emerald-100' : 'bg-slate-50 border-slate-100 opacity-70'}`}>
                               <label className="inline-flex items-center gap-2 text-sm text-slate-800 pt-2">
                                 <input
                                   type="checkbox"
@@ -939,20 +962,41 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                                 />
                                 <span className="font-medium">{r.name}</span>
                               </label>
-                              <div className="text-xs text-slate-500 pb-2">Max: {r.capacity}</div>
+                              <div className="text-xs text-slate-500 pt-2">Max: {r.capacity}</div>
+                              <div>
+                                <div className="text-xs font-medium text-slate-600 mb-1">Classes</div>
+                                <div className="max-h-36 overflow-y-auto rounded border border-slate-200 bg-white p-2 grid gap-1 sm:grid-cols-2">
+                                  {availableClasses.length === 0 ? (
+                                    <p className="text-xs text-slate-400 sm:col-span-2">No classes found yet.</p>
+                                  ) : (
+                                    availableClasses.map((c) => {
+                                      const checked = cfg.classes.includes(c);
+                                      return (
+                                        <label key={c} className={`inline-flex items-center gap-2 text-xs ${selected ? 'text-slate-700' : 'text-slate-400'}`}>
+                                          <input
+                                            type="checkbox"
+                                            disabled={!selected}
+                                            checked={checked}
+                                            onChange={(e) => {
+                                              const nextClasses = e.target.checked
+                                                ? [...cfg.classes, c]
+                                                : cfg.classes.filter((item) => item !== c);
+                                              setPresetRoomConfig((prev) => ({ ...prev, [key]: { ...cfg, classes: nextClasses } }));
+                                            }}
+                                          />
+                                          {c}
+                                        </label>
+                                      );
+                                    })
+                                  )}
+                                </div>
+                              </div>
                               <Select
-                                label="Class"
-                                value={cfg.className}
-                                disabled={!selected}
-                                onChange={(e) => setPresetRoomConfig((prev) => ({ ...prev, [key]: { ...cfg, className: e.target.value } }))}
-                                options={[{ value: '', label: 'Select class (optional)' }, ...availableClasses.map((c) => ({ value: c, label: c }))]}
-                              />
-                              <Select
-                                label="Benches"
-                                value={String(cfg.benches)}
+                                label={`Benches (max ${maxBenches})`}
+                                value={String(benches)}
                                 disabled={!selected}
                                 onChange={(e) => setPresetRoomConfig((prev) => ({ ...prev, [key]: { ...cfg, benches: Number(e.target.value) } }))}
-                                options={Array.from({ length: r.capacity }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
+                                options={Array.from({ length: maxBenches }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
                               />
                             </div>
                           );
@@ -961,7 +1005,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                     </div>
                   );
                 })}
-                <div className="text-xs text-slate-500">Select rooms, assign class (optional), and choose benches (cannot exceed each room max).</div>
+                <div className="text-xs text-slate-500">Select rooms, tick the classes for each room, and choose benches (cannot exceed each room's maximum capacity).</div>
               </div>
             )}
           </div>
