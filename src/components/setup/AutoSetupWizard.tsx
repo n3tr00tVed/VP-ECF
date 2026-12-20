@@ -1042,9 +1042,6 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         {step === 'rooms' && (
           <div className="space-y-4">
             <Alert tone="info">
-              {existingRooms.length > 0
-                ? `${existingRooms.length} existing room(s) will be updated with your selection. `
-                : ''}
               Tick a block to select all its rooms, then choose the benches for each room. Benches can never exceed the room's maximum capacity.
             </Alert>
             <div className="space-y-3">
@@ -1098,7 +1095,6 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                                   onChange={(e) => setSelectedPresetRooms((prev) => ({ ...prev, [key]: e.target.checked }))}
                                 />
                                 <span className="font-medium">{room.name}</span>
-                                {room.existing && <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Existing</span>}
                               </label>
                               <div className="text-xs text-slate-500 pt-2">Max: {maxBenches}</div>
                               <div>
@@ -1175,7 +1171,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 <li>• Students: <b>{validation?.validRows ?? 0}</b> valid rows{file ? <> from <b>{file.name}</b></> : null}{importMode === 'all' ? <> (all {sheets.length} sheets together + each sheet saved separately)</> : null}</li>
                 <li>• Seating chart uploads: <b>{seatingUploads.length > 0 ? `${seatingUploads.length} file(s), ${allSeatingRows.length} row(s)` : 'generated from students'}</b></li>
                 <li>• Supervision uploads: <b>{supervisionUploads.length > 0 ? `${supervisionUploads.length} file(s)` : 'none'}</b></li>
-                <li>• Rooms: <b>{selectedRoomCount} selected room(s)</b>{existingRooms.length > 0 ? <> ({existingRooms.length} existing will be updated)</> : null}</li>
+                <li>• Rooms: <b>{selectedRoomCount} selected room(s)</b></li>
                 <li>• Exam: <b>{examName}</b> on <b>{examDate}</b> ({session})</li>
                 <li>• Output: seating + gate copy + door copy + attendance + supervision (saved in Documents & auto-downloaded)</li>
                 <li>• Uploaded data files will be saved in their modules and mirrored in Templates</li>
