@@ -380,20 +380,17 @@ export function RegisterPage() {
           </div>
         </motion.section>
 
-        <motion.div
-          className="mt-5 space-y-2 text-center"
+        <motion.p
+          className="mt-5 text-center text-sm text-slate-500"
           initial={{ opacity: 0 }}
           animate={{ opacity: 1 }}
           transition={{ duration: 0.3, delay: 0.25 }}
         >
-          <p className="text-sm text-slate-500">Already have an account?</p>
-          <Link
-            to="/login"
-            className="inline-flex w-full items-center justify-center rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-semibold text-slate-700 shadow-sm transition-colors hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-500"
-          >
+          Already have an account?{' '}
+          <Link to="/login" className="font-semibold text-primary-600 hover:underline">
             Sign in
           </Link>
-        </motion.div>
+        </motion.p>
 
         <motion.footer
           className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs text-slate-400"
