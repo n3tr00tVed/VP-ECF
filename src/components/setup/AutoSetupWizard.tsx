@@ -250,7 +250,12 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
     return [...new Set(all.map((s) => s.className).filter(Boolean))].sort((a, b) => a.localeCompare(b));
   }, []);
   const templatesAsync = useAsync(() => listTemplates(), []);
-  const hasTemplates = (templatesAsync.data ?? []).length > 0;
+  // Only real document formats count here — uploaded data workbooks are stored
+  // as `source_file` templates and must not make the Formats step look done.
+  const formatTemplates = (templatesAsync.data ?? []).filter(
+    (template) => template.type !== 'source_file' && !template.isProvisional
+  );
+  const hasTemplates = formatTemplates.length > 0;
 
   useEffect(() => {
     if (open) {
@@ -259,13 +264,6 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       allClassesAsync.reload();
     }
   }, [open]);
-
-  // If templates already exist, skip format upload step automatically.
-  useEffect(() => {
-    if (open && hasTemplates && step === 'formats' && formatFiles.length === 0) {
-      setStep('rooms');
-    }
-  }, [open, hasTemplates, step, formatFiles.length]);
 
   useEffect(() => {
     if (!open) return;
@@ -482,6 +480,29 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       isProvisional: false,
     };
     await createTemplate(template);
+  }
+
+  async function handleFormatFiles(selected: File[]) {
+    setError(null);
+    if (selected.length === 0) {
+      setFormatFiles([]);
+      return;
+    }
+    const failures: string[] = [];
+    const saved: File[] = [];
+    for (const f of selected) {
+      try {
+        await saveUploadedAsTemplate(f, guessTemplateType(f.name), true);
+        saved.push(f);
+      } catch (caught) {
+        failures.push(`${f.name}: ${toErrorMessage(caught)}`);
+      }
+    }
+    // Only files that actually landed in Templates stay selected, so the run
+    // step never re-validates (or fails on) a file that was already rejected.
+    setFormatFiles(saved);
+    templatesAsync.reload();
+    if (failures.length > 0) setError(failures.join(' · '));
   }
 
   function guessTemplateType(name: string): DocumentTemplate['type'] {
@@ -1013,7 +1034,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         {step === 'formats' && (
           <div className="space-y-4">
             {hasTemplates && (
-              <Alert tone="success">Templates already exist ({(templatesAsync.data ?? []).length}). You can continue, or upload more format files.</Alert>
+              <Alert tone="success">Format templates already exist ({formatTemplates.length}). You can continue, or upload more format files.</Alert>
             )}
             <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-2">
               <label className="block text-sm font-medium text-slate-800">Add all format files {hasTemplates ? '(optional)' : '(required)'}</label>
@@ -1021,20 +1042,30 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 type="file"
                 multiple
                 accept=".xlsx,.docx,.pdf"
-                onChange={(e) => setFormatFiles(Array.from(e.target.files ?? []))}
+                onChange={(e) => void handleFormatFiles(Array.from(e.target.files ?? []))}
                 className="block w-full text-sm"
               />
               <p className="text-xs text-slate-600">Select all format/template files from the <code>formats</code> folder (door copy, gate copy, attendance, supervision chart, question paper, etc.). Only .xlsx/.docx/.pdf are accepted. They will be saved in Templates.</p>
             </div>
             {formatFiles.length > 0 ? (
               <div className="rounded-lg border bg-white p-3 text-sm text-slate-700">
-                <div className="font-medium mb-2">{formatFiles.length} format file(s) selected</div>
+                <div className="font-medium mb-2">{formatFiles.length} format file(s) saved to Templates</div>
                 <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600">
                   {formatFiles.map((f) => <li key={f.name + f.size}>{f.name}</li>)}
                 </ul>
               </div>
             ) : (
               <Alert tone={hasTemplates ? 'info' : 'warning'}>{hasTemplates ? 'No new format files selected. Existing templates will be used.' : 'Format files are required. Please upload all required format files to continue.'}</Alert>
+            )}
+            {formatTemplates.length > 0 && (
+              <div className="rounded-lg border bg-white p-3">
+                <div className="text-sm font-medium text-slate-800 mb-2">Format templates in this workspace ({formatTemplates.length})</div>
+                <ul className="list-disc pl-5 space-y-1 text-xs text-slate-600 max-h-40 overflow-y-auto">
+                  {formatTemplates.map((t) => (
+                    <li key={t.id}>{t.name} <span className="text-slate-400">· {t.type}</span></li>
+                  ))}
+                </ul>
+              </div>
             )}
           </div>
         )}
@@ -1175,7 +1206,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 <li>• Exam: <b>{examName}</b> on <b>{examDate}</b> ({session})</li>
                 <li>• Output: seating + gate copy + door copy + attendance + supervision (saved in Documents & auto-downloaded)</li>
                 <li>• Uploaded data files will be saved in their modules and mirrored in Templates</li>
-                <li>• Format files: <b>{formatFiles.length > 0 ? `${formatFiles.length} file(s) will be saved as templates` : (hasTemplates ? `using ${(templatesAsync.data ?? []).length} existing template(s)` : 'none')}</b></li>
+                <li>• Format files: <b>{formatFiles.length > 0 ? `${formatFiles.length} file(s) will be saved as templates` : (hasTemplates ? `using ${formatTemplates.length} existing format template(s)` : 'none')}</b></li>
               </ul>
             </div>
           </div>
@@ -1190,7 +1221,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 onClick={() => setStep(
                   step === 'review' ? 'exam' :
                   step === 'exam' ? 'rooms' :
-                  step === 'rooms' ? (hasTemplates ? 'sheets' : 'formats') :
+                  step === 'rooms' ? 'formats' :
                   step === 'formats' ? 'sheets' :
                   'upload'
                 )}
@@ -1203,7 +1234,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
               <Button
                 onClick={() => setStep(
                   step === 'upload' ? 'sheets' :
-                  step === 'sheets' ? (hasTemplates ? 'rooms' : 'formats') :
+                  step === 'sheets' ? 'formats' :
                   step === 'formats' ? 'rooms' :
                   step === 'rooms' ? 'exam' :
                   'review'
