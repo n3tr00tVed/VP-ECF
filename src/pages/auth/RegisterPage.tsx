@@ -196,15 +196,6 @@ export function RegisterPage() {
     }
   }
 
-  function handleReset() {
-    setDisplayName('');
-    setEmail('');
-    setMobileNumber('');
-    setPassword('');
-    setConfirm('');
-    setFormError(null);
-  }
-
   const title = isFirstAccount ? 'Create the administrator account' : 'Create an account';
   const description = isFirstAccount
     ? 'No accounts exist yet, so this account becomes the workspace administrator.'
@@ -368,14 +359,6 @@ export function RegisterPage() {
                 {submitLabel}
               </Button>
 
-              <button
-                type="button"
-                onClick={handleReset}
-                disabled={submitting}
-                className="w-full text-center text-xs font-medium text-slate-500 transition-colors hover:text-slate-800 disabled:pointer-events-none"
-              >
-                Reset form
-              </button>
             </motion.form>
           </div>
         </motion.section>
