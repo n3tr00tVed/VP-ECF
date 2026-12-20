@@ -181,7 +181,16 @@ export function RegisterPage() {
       );
       navigate('/login', { replace: true });
     } catch (caught) {
-      setFormError(toErrorMessage(caught));
+      const message = toErrorMessage(caught);
+      const permissionDenied =
+        /permission denied|row-level security|rls|not authorized|jwt|do not have permission/i.test(message);
+      if (permissionDenied && !isFirstAccount) {
+        setFormError('This workspace already has an administrator. Please contact your administrator to add your account.');
+      } else if (permissionDenied && isFirstAccount) {
+        setFormError('An administrator account may already exist. Please contact your administrator to add your account.');
+      } else {
+        setFormError(message);
+      }
     } finally {
       setSubmitting(false);
     }

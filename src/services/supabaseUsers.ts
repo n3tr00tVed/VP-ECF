@@ -161,7 +161,7 @@ export async function loadUsers(): Promise<User[]> {
   const supabase = getSupabase();
   if (!supabase) return getAll(STORES.USERS) as Promise<User[]>;
   const { data, error } = await supabase.from('app_users').select('*');
-  if (error) throw new Error(`Could not reach the account database: ${error.message}`);
+  if (error) throw accountDbError('Could not reach the account database', error);
   return Promise.all(((data ?? []) as AppUserRow[]).map(rowToUser));
 }
 
@@ -169,7 +169,7 @@ export async function loadUserById(id: string): Promise<User | undefined> {
   const supabase = getSupabase();
   if (!supabase) return getById(STORES.USERS, id) as Promise<User | undefined>;
   const { data, error } = await supabase.from('app_users').select('*').eq('id', id).maybeSingle();
-  if (error) throw new Error(`Could not reach the account database: ${error.message}`);
+  if (error) throw accountDbError('Could not reach the account database', error);
   return data ? rowToUser(data as AppUserRow) : undefined;
 }
 
@@ -182,7 +182,7 @@ export async function loadUserByUsername(username: string): Promise<User | undef
     .select('*')
     .eq('username_hash', hash)
     .maybeSingle();
-  if (error) throw new Error(`Could not reach the account database: ${error.message}`);
+  if (error) throw accountDbError('Could not reach the account database', error);
   return data ? rowToUser(data as AppUserRow) : undefined;
 }
 
@@ -195,7 +195,7 @@ export async function loadUserByEmail(email: string): Promise<User | undefined> 
     .select('*')
     .eq('email_hash', hash)
     .maybeSingle();
-  if (error) throw new Error(`Could not reach the account database: ${error.message}`);
+  if (error) throw accountDbError('Could not reach the account database', error);
   return data ? rowToUser(data as AppUserRow) : undefined;
 }
 
@@ -208,7 +208,7 @@ export async function loadUserByMobile(mobileNumber: string): Promise<User | und
     .select('*')
     .eq('mobile_hash', hash)
     .maybeSingle();
-  if (error) throw new Error(`Could not reach the account database: ${error.message}`);
+  if (error) throw accountDbError('Could not reach the account database', error);
   return data ? rowToUser(data as AppUserRow) : undefined;
 }
 
@@ -218,6 +218,20 @@ function isMissingColumnError(error: { message?: string } | null, column: string
     message.includes(`'${column}'`) &&
     (message.includes('schema cache') || message.includes('column') || message.includes('does not exist'))
   );
+}
+
+function accountDbError(prefix: string, error: { message?: string; code?: string } | null): Error {
+  const message = error?.message ?? 'Unknown error';
+  const code = (error?.code ?? '').toLowerCase();
+  const permissionDenied =
+    code === '42501' ||
+    /permission denied|row-level security|violates row-level security/i.test(message);
+  if (permissionDenied) {
+    return new Error(
+      'You do not have permission to access account records. Please contact your administrator.'
+    );
+  }
+  return new Error(`${prefix}: ${message}`);
 }
 
 export async function saveUserRecord(user: User): Promise<void> {
@@ -241,7 +255,7 @@ export async function saveUserRecord(user: User): Promise<void> {
     if ((error as { code?: string }).code === '23505') {
       throw new Error('That username, email or mobile number is already registered.');
     }
-    throw new Error(`Could not save the account: ${error.message}`);
+    throw accountDbError('Could not save the account', error);
   }
 }
 
@@ -254,7 +268,7 @@ export async function getUserSettings(userId: string): Promise<AppSettings | und
     .select('settings_enc')
     .eq('id', userId)
     .maybeSingle();
-  if (error) throw new Error(`Could not reach the account database: ${error.message}`);
+  if (error) throw accountDbError('Could not reach the account database', error);
   if (!data?.settings_enc) return undefined;
   if (!hasWorkspaceKey()) return undefined;
   try {
@@ -281,7 +295,7 @@ export async function updateUserSettings(userId: string, patch: Partial<AppSetti
     .from('app_users')
     .update({ settings_enc: await encryptField(JSON.stringify(merged)) })
     .eq('id', userId);
-  if (error) throw new Error(`Could not save settings: ${error.message}`);
+  if (error) throw accountDbError('Could not save settings', error);
   return merged;
 }
 
