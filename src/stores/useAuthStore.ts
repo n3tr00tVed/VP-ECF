@@ -155,6 +155,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         });
         return false;
       }
+      if (outcome.status === 'enrollment_required') {
+        set({
+          pendingEnrollmentUserId: outcome.user.id,
+          loading: false,
+          error: null,
+        });
+        return false;
+      }
       await logAudit({
         userId: username,
         action: 'login_failed',

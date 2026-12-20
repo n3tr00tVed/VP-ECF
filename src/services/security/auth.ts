@@ -70,6 +70,7 @@ const otpAttempts = new Map<string, AttemptRecord>();
 export type AuthOutcome =
   | { status: 'ok'; user: User }
   | { status: '2fa_required'; user: User }
+  | { status: 'enrollment_required'; user: User }
   | { status: 'invalid'; message: string }
   | { status: 'locked'; message: string };
 
@@ -502,8 +503,12 @@ export async function authenticate(username: string, password: string): Promise<
               // Best effort: sign-in still succeeds through Supabase Auth.
             }
           }
-          await recordLogin(user.id);
-          return { status: 'ok', user };
+          if (user.totpEnabled && user.totpSecret) {
+            return { status: '2fa_required', user };
+          }
+          // Password was verified but 2FA is not enrolled yet. Send the user to
+          // enrollment; they can skip for now from that screen.
+          return { status: 'enrollment_required', user };
         }
       }
       return { status: 'invalid', message: 'Signed in to Supabase, but no app profile was found.' };
@@ -593,8 +598,9 @@ export async function authenticate(username: string, password: string): Promise<
   if (current.totpEnabled && current.totpSecret) {
     return { status: '2fa_required', user: current };
   }
-  await recordLogin(current.id);
-  return { status: 'ok', user: current };
+  // Password was verified but 2FA is not enrolled yet. Offer enrollment with
+  // a "Skip for now" option on the enrollment screen.
+  return { status: 'enrollment_required', user: current };
 }
 
 export async function verifySecondFactor(
