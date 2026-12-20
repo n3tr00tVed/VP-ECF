@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowRight, CheckCircle2, FileSpreadsheet, Sparkles, Wand2 } from 'lucide-react';
 import { Modal } from '@/components/ui/Modal';
 import { Button } from '@/components/ui/Button';
@@ -9,7 +9,7 @@ import { autoMapColumns, type TargetField } from '@/services/excel/mapping';
 import { validateImportRows } from '@/services/excel/validation';
 import { classifyWorkbook, type UploadedWorkbook } from '@/services/excel/uploadClassifier';
 import { createDataset, getAllStudentsForDataset, listDatasets } from '@/services/repositories/students';
-import { createRoom, listRooms } from '@/services/repositories/rooms';
+import { createRoom, listRooms, updateRoom } from '@/services/repositories/rooms';
 import { createExamSession } from '@/services/repositories/exams';
 import { generateSeating } from '@/services/seating/engine';
 import { buildImportedSeaters } from '@/services/seating/import';
@@ -37,10 +37,20 @@ import type {
   SupervisionAssignment,
   SupervisionDataset,
 } from '@/types';
-import { FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
+import { FIXED_MAX_BENCHES, FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
 import { DEPARTMENT_OPTIONS, DIVISION_OPTIONS } from '@/utils/departments';
 
 type Step = 'upload' | 'sheets' | 'formats' | 'rooms' | 'exam' | 'review';
+
+interface RoomChoice {
+  key: string;
+  block: string;
+  name: string;
+  /** Hard ceiling for the benches dropdown. */
+  maxBenches: number;
+  /** Existing workspace room, when this choice maps to one. */
+  existing?: Room;
+}
 
 type Props = {
   open: boolean;
@@ -146,6 +156,94 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
 
   const roomsAsync = useAsync(() => listRooms(), []);
   const existingRooms = roomsAsync.data ?? [];
+
+  // Blocks/rooms offered by the wizard: the fixed college presets plus any
+  // custom rooms already in the workspace. Existing rooms are merged into
+  // their preset entry so a selection updates the room instead of duplicating it.
+  const roomGroups = useMemo(() => {
+    const groups = new Map<string, Map<string, RoomChoice>>();
+    const addChoice = (choice: RoomChoice) => {
+      const rooms = groups.get(choice.block) ?? new Map<string, RoomChoice>();
+      const existing = rooms.get(choice.key);
+      rooms.set(choice.key, existing ? { ...existing, existing: choice.existing ?? existing.existing } : choice);
+      groups.set(choice.block, rooms);
+    };
+
+    for (const group of ROOM_PRESETS) {
+      for (const room of group.rooms) {
+        addChoice({
+          key: `${group.block}__${room.name}`,
+          block: group.block,
+          name: room.name,
+          maxBenches: room.capacity,
+        });
+      }
+    }
+
+    for (const room of existingRooms) {
+      const preset = ROOM_PRESETS.find(
+        (group) =>
+          group.block === room.block &&
+          group.rooms.some((item) => item.name === room.name || item.name === room.roomNumber)
+      )?.rooms.find((item) => item.name === room.name || item.name === room.roomNumber);
+      const key = preset ? `${room.block}__${preset.name}` : `${room.block}__${room.name || room.roomNumber}`;
+      const fixedMax = FIXED_MAX_BENCHES[(room.name || room.roomNumber).toUpperCase()];
+      addChoice({
+        key,
+        block: room.block,
+        name: preset?.name ?? (room.name || room.roomNumber),
+        maxBenches: preset?.capacity ?? fixedMax ?? Math.max(1, room.benches || room.capacity || 1),
+        existing: room,
+      });
+    }
+
+    const order = new Map<string, number>(ROOM_PRESETS.map((group, index) => [group.block, index]));
+    return [...groups.entries()]
+      .map(([block, rooms]) => ({
+        block,
+        rooms: [...rooms.values()].sort((a, b) => a.name.localeCompare(b.name)),
+      }))
+      .sort((a, b) => (order.get(a.block) ?? 999) - (order.get(b.block) ?? 999) || a.block.localeCompare(b.block));
+  }, [existingRooms]);
+
+  const selectedRoomCount = useMemo(
+    () =>
+      roomGroups.reduce(
+        (total, group) =>
+          total + group.rooms.filter((room) => selectedPresetRooms[room.key] ?? true).length,
+        0
+      ),
+    [roomGroups, selectedPresetRooms]
+  );
+
+  // Prefill the benches/classes controls from existing rooms once per open, so
+  // saving from the wizard keeps each room's current configuration by default.
+  const roomsHydratedRef = useRef(false);
+  useEffect(() => {
+    if (!open) {
+      roomsHydratedRef.current = false;
+      return;
+    }
+    if (roomsHydratedRef.current || existingRooms.length === 0) return;
+    roomsHydratedRef.current = true;
+    setPresetRoomConfig((prev) => {
+      const next = { ...prev };
+      for (const choice of roomGroups.flatMap((group) => group.rooms)) {
+        if (!choice.existing) continue;
+        const maxBenches = Math.max(1, choice.maxBenches);
+        const classes = choice.existing.assignedClasses?.length
+          ? choice.existing.assignedClasses
+          : choice.existing.assignedClass
+            ? [choice.existing.assignedClass]
+            : [];
+        next[choice.key] = {
+          benches: Math.min(Math.max(1, choice.existing.benches || maxBenches), maxBenches),
+          classes,
+        };
+      }
+      return next;
+    });
+  }, [open, existingRooms, roomGroups]);
   const allClassesAsync = useAsync(async () => {
     const datasets = await listDatasets();
     const all = (await Promise.all(datasets.map((d) => getAllStudentsForDataset(d.id)))).flat();
@@ -511,37 +609,60 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         });
       }
 
-      // 3. Blocks & rooms (auto create presets when the workspace has none).
-      let rooms: Room[] = existingRooms;
-      if (rooms.length === 0) {
-        const created: Room[] = [];
-        const selected = ROOM_PRESETS.flatMap((g) => g.rooms
-          .filter((r) => selectedPresetRooms[`${g.block}__${r.name}`])
-          .map((r) => ({ block: g.block, name: r.name, capacity: r.capacity })));
-        if (selected.length === 0) throw new Error('Select at least one room.');
-        for (const item of selected) {
-          const key = `${item.block}__${item.name}`;
-          const cfg = presetRoomConfig[key] ?? { benches: item.capacity, classes: [] };
-          const roomCap = Math.min(Math.max(1, Number(cfg.benches) || item.capacity), item.capacity);
-          const assignedClasses = cfg.classes.filter(Boolean);
-          const room = await createRoom({
-            name: item.name,
-            roomNumber: item.name,
-            block: item.block,
+      // 3. Blocks & rooms: only the blocks/rooms ticked in the wizard are used.
+      //    Existing rooms are updated in place with the selected benches/classes;
+      //    missing rooms are created. Bench counts are always clamped to the
+      //    room's maximum capacity.
+      const selectedChoices = roomGroups.flatMap((group) =>
+        group.rooms.filter((room) => selectedPresetRooms[room.key] ?? true)
+      );
+      if (selectedChoices.length === 0) throw new Error('Select at least one room.');
+
+      const rooms: Room[] = [];
+      for (const choice of selectedChoices) {
+        const maxBenches = Math.max(1, choice.maxBenches);
+        const fallbackClasses = choice.existing?.assignedClasses?.length
+          ? choice.existing.assignedClasses
+          : choice.existing?.assignedClass
+            ? [choice.existing.assignedClass]
+            : [];
+        const cfg = presetRoomConfig[choice.key] ?? {
+          benches: choice.existing?.benches ?? maxBenches,
+          classes: fallbackClasses,
+        };
+        const benches = Math.min(Math.max(1, Number(cfg.benches) || maxBenches), maxBenches);
+        const assignedClasses = cfg.classes.filter(Boolean);
+        const seatsPerBench = choice.existing?.seatsPerBench || 1;
+
+        if (choice.existing) {
+          const updated = await updateRoom(choice.existing.id, {
+            benches,
+            capacity: benches * seatsPerBench,
+            rows: benches,
+            cols: seatsPerBench,
             assignedClass: assignedClasses[0] || undefined,
             assignedClasses,
-            floor: item.block === 'Second Floor' ? 2 : 0,
-            capacity: roomCap,
-            benches: roomCap,
-            seatsPerBench: 1,
-            rows: roomCap,
-            cols: 1,
-            features: [],
-            isActive: true,
-          } as any);
-          created.push(room);
+          });
+          rooms.push(updated ?? choice.existing);
+          continue;
         }
-        rooms = created;
+
+        const room = await createRoom({
+          name: choice.name,
+          roomNumber: choice.name,
+          block: choice.block,
+          assignedClass: assignedClasses[0] || undefined,
+          assignedClasses,
+          floor: choice.block === 'Second Floor' ? 2 : 0,
+          capacity: benches,
+          benches,
+          seatsPerBench: 1,
+          rows: benches,
+          cols: 1,
+          features: [],
+          isActive: true,
+        } as any);
+        rooms.push(room);
       }
 
       // 4. Examination.
@@ -920,11 +1041,19 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
 
         {step === 'rooms' && (
           <div className="space-y-4">
-            <Alert tone="info">{existingRooms.length > 0 ? `${existingRooms.length} existing room(s) found. Auto Setup will reuse them.` : 'Select the default blocks/rooms to use.'}</Alert>
-            {existingRooms.length === 0 && (
-              <div className="space-y-3">
-                {ROOM_PRESETS.map((group) => {
-                  const allSelected = group.rooms.every((r) => selectedPresetRooms[`${group.block}__${r.name}`]);
+            <Alert tone="info">
+              {existingRooms.length > 0
+                ? `${existingRooms.length} existing room(s) will be updated with your selection. `
+                : ''}
+              Tick a block to select all its rooms, then choose the benches for each room. Benches can never exceed the room's maximum capacity.
+            </Alert>
+            <div className="space-y-3">
+              {roomGroups.length === 0 ? (
+                <Alert tone="warning">No blocks or rooms available. Add blocks/rooms first.</Alert>
+              ) : (
+                roomGroups.map((group) => {
+                  const allSelected = group.rooms.every((r) => selectedPresetRooms[r.key] ?? true);
+                  const selectedCount = group.rooms.filter((r) => selectedPresetRooms[r.key] ?? true).length;
                   return (
                     <div key={group.block} className="rounded-lg border bg-white p-3">
                       <div className="flex items-center justify-between gap-3 mb-3">
@@ -936,21 +1065,29 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                               const checked = e.target.checked;
                               setSelectedPresetRooms((prev) => {
                                 const next = { ...prev };
-                                for (const r of group.rooms) next[`${group.block}__${r.name}`] = checked;
+                                for (const r of group.rooms) next[r.key] = checked;
                                 return next;
                               });
                             }}
                           />
                           {group.block}
                         </label>
-                        <span className="text-xs text-slate-500">{group.rooms.filter((r) => selectedPresetRooms[`${group.block}__${r.name}`]).length}/{group.rooms.length} selected</span>
+                        <span className="text-xs text-slate-500">{selectedCount}/{group.rooms.length} selected</span>
                       </div>
                       <div className="space-y-2">
-                        {group.rooms.map((r) => {
-                          const key = `${group.block}__${r.name}`;
-                          const selected = Boolean(selectedPresetRooms[key]);
-                          const cfg = presetRoomConfig[key] ?? { benches: r.capacity, classes: [] };
-                          const maxBenches = r.capacity;
+                        {group.rooms.map((room) => {
+                          const key = room.key;
+                          const selected = selectedPresetRooms[key] ?? true;
+                          const maxBenches = Math.max(1, room.maxBenches);
+                          const fallbackClasses = room.existing?.assignedClasses?.length
+                            ? room.existing.assignedClasses
+                            : room.existing?.assignedClass
+                              ? [room.existing.assignedClass]
+                              : [];
+                          const cfg = presetRoomConfig[key] ?? {
+                            benches: room.existing?.benches ?? maxBenches,
+                            classes: fallbackClasses,
+                          };
                           const benches = Math.min(Math.max(1, cfg.benches || maxBenches), maxBenches);
                           return (
                             <div key={key} className={`grid gap-2 items-start rounded-md border px-2 py-2 sm:grid-cols-[auto_90px_minmax(0,1fr)_150px] ${selected ? 'bg-emerald-50/40 border-emerald-100' : 'bg-slate-50 border-slate-100 opacity-70'}`}>
@@ -960,9 +1097,10 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                                   checked={selected}
                                   onChange={(e) => setSelectedPresetRooms((prev) => ({ ...prev, [key]: e.target.checked }))}
                                 />
-                                <span className="font-medium">{r.name}</span>
+                                <span className="font-medium">{room.name}</span>
+                                {room.existing && <span className="rounded-full bg-slate-200 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">Existing</span>}
                               </label>
-                              <div className="text-xs text-slate-500 pt-2">Max: {r.capacity}</div>
+                              <div className="text-xs text-slate-500 pt-2">Max: {maxBenches}</div>
                               <div>
                                 <div className="text-xs font-medium text-slate-600 mb-1">Classes</div>
                                 <div className="max-h-36 overflow-y-auto rounded border border-slate-200 bg-white p-2 grid gap-1 sm:grid-cols-2">
@@ -1004,10 +1142,12 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                       </div>
                     </div>
                   );
-                })}
-                <div className="text-xs text-slate-500">Select rooms, tick the classes for each room, and choose benches (cannot exceed each room's maximum capacity).</div>
+                })
+              )}
+              <div className="text-xs text-slate-500">
+                {selectedRoomCount} room(s) selected. Select rooms, tick class(es), and choose benches (capped at each room's maximum).
               </div>
-            )}
+            </div>
           </div>
         )}
 
@@ -1035,9 +1175,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 <li>• Students: <b>{validation?.validRows ?? 0}</b> valid rows{file ? <> from <b>{file.name}</b></> : null}{importMode === 'all' ? <> (all {sheets.length} sheets together + each sheet saved separately)</> : null}</li>
                 <li>• Seating chart uploads: <b>{seatingUploads.length > 0 ? `${seatingUploads.length} file(s), ${allSeatingRows.length} row(s)` : 'generated from students'}</b></li>
                 <li>• Supervision uploads: <b>{supervisionUploads.length > 0 ? `${supervisionUploads.length} file(s)` : 'none'}</b></li>
-                <li>• Rooms: <b>{existingRooms.length > 0
-                  ? `${existingRooms.length} existing`
-                  : `${ROOM_PRESETS.flatMap((g) => g.rooms.map((r) => `${g.block}__${r.name}`)).filter((k) => selectedPresetRooms[k]).length} selected preset room(s) (fixed max benches per room)`}</b></li>
+                <li>• Rooms: <b>{selectedRoomCount} selected room(s)</b>{existingRooms.length > 0 ? <> ({existingRooms.length} existing will be updated)</> : null}</li>
                 <li>• Exam: <b>{examName}</b> on <b>{examDate}</b> ({session})</li>
                 <li>• Output: seating + gate copy + door copy + attendance + supervision (saved in Documents & auto-downloaded)</li>
                 <li>• Uploaded data files will be saved in their modules and mirrored in Templates</li>
