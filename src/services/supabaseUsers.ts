@@ -212,15 +212,31 @@ export async function loadUserByMobile(mobileNumber: string): Promise<User | und
   return data ? rowToUser(data as AppUserRow) : undefined;
 }
 
+function isMissingColumnError(error: { message?: string } | null, column: string): boolean {
+  const message = error?.message ?? '';
+  return (
+    message.includes(`'${column}'`) &&
+    (message.includes('schema cache') || message.includes('column') || message.includes('does not exist'))
+  );
+}
+
 export async function saveUserRecord(user: User): Promise<void> {
   const supabase = getSupabase();
   if (!supabase) {
     await putRecord(STORES.USERS, user);
     return;
   }
-  const { error } = await supabase
-    .from('app_users')
-    .upsert(await userToRow(user), { onConflict: 'id' });
+  const row = await userToRow(user);
+  let { error } = await supabase.from('app_users').upsert(row, { onConflict: 'id' });
+
+  // Compatibility: databases upgraded before the encrypted logo column was
+  // added still lack `logo_enc`. Retry without it so sign-in/signup/profile
+  // saves keep working until the hardening SQL is applied.
+  if (error && isMissingColumnError(error, 'logo_enc')) {
+    const { logo_enc: _logo, ...rowWithoutLogo } = row;
+    ({ error } = await supabase.from('app_users').upsert(rowWithoutLogo, { onConflict: 'id' }));
+  }
+
   if (error) {
     if ((error as { code?: string }).code === '23505') {
       throw new Error('That username, email or mobile number is already registered.');

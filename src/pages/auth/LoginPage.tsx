@@ -371,27 +371,6 @@ export function LoginPage() {
                 Sign in
               </Button>
 
-              {import.meta.env.DEV && !supabaseMode && (
-                <div className="rounded-xl border border-slate-200 bg-slate-50/80 px-3.5 py-2.5 text-xs text-slate-600">
-                  <div className="flex items-center justify-between gap-2">
-                    <span>
-                      Demo: <code className="font-semibold text-slate-800">demo</code> /{' '}
-                      <code className="font-semibold text-slate-800">[REDACTED]</code>
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUsername('demo');
-                        setPassword('[REDACTED]');
-                        setFormError(null);
-                      }}
-                      className="font-semibold text-primary-600 hover:underline"
-                    >
-                      Fill demo
-                    </button>
-                  </div>
-                </div>
-              )}
             </motion.form>
 
             <div className="mt-6">
