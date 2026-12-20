@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -29,8 +29,11 @@ import { countStudents, listDatasets } from '@/services/repositories/students';
 import { listTemplates } from '@/services/repositories/templates';
 import type { AuditLog, DocumentTemplate, ExamSessionStatus, StudentDataset, TableColumn } from '@/types';
 import { formatDate, formatDateTime, formatNumber, to12Hour } from '@/utils/format';
-import { AutoSetupWizard } from '@/components/setup/AutoSetupWizard';
 import { Rocket, Sparkles } from 'lucide-react';
+
+const AutoSetupWizard = lazy(() =>
+  import('@/components/setup/AutoSetupWizard').then(module => ({ default: module.AutoSetupWizard }))
+);
 
 const EXAM_LINKS: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/seating', label: 'Seating chart', icon: LayoutGrid },
@@ -208,7 +211,11 @@ export function DashboardPage() {
         </CardBody>
       </Card>
 
-      <AutoSetupWizard open={autoOpen} onClose={() => setAutoOpen(false)} onCompleted={refresh} />
+      {autoOpen && (
+        <Suspense fallback={null}>
+          <AutoSetupWizard open={autoOpen} onClose={() => setAutoOpen(false)} onCompleted={refresh} />
+        </Suspense>
+      )}
 
       <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         <button type="button" onClick={() => navigate('/examinations')} className="text-left transition-transform hover:-translate-y-0.5">

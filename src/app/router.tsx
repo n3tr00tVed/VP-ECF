@@ -1,16 +1,18 @@
-import { lazy } from 'react';
+import { lazy, Suspense } from 'react';
 import { createBrowserRouter, Navigate } from 'react-router-dom';
 import { AppShell } from '@/components/layout/AppShell';
 import { RequireAuth } from '@/components/layout/RequireAuth';
 import { RequirePermission } from '@/components/layout/RequirePermission';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
-import { VerifyOtpPage } from '@/pages/auth/VerifyOtpPage';
-import { EnrollTotpPage } from '@/pages/auth/EnrollTotpPage';
-import { AuthCallbackPage } from '@/pages/auth/AuthCallbackPage';
 import { LandingPage } from '@/pages/landing/LandingPage';
 import { TermsPage } from '@/pages/legal/TermsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { LoadingBlock } from '@/components/ui/Feedback';
+
+function withSuspense(element: JSX.Element) {
+  return <Suspense fallback={<LoadingBlock />}>{element}</Suspense>;
+}
 
 /**
  * Application routes.
@@ -70,6 +72,15 @@ const TemplatesPage = lazy(() =>
 const SettingsPage = lazy(() =>
   import('@/pages/settings/SettingsPage').then(module => ({ default: module.SettingsPage }))
 );
+const VerifyOtpPage = lazy(() =>
+  import('@/pages/auth/VerifyOtpPage').then(module => ({ default: module.VerifyOtpPage }))
+);
+const EnrollTotpPage = lazy(() =>
+  import('@/pages/auth/EnrollTotpPage').then(module => ({ default: module.EnrollTotpPage }))
+);
+const AuthCallbackPage = lazy(() =>
+  import('@/pages/auth/AuthCallbackPage').then(module => ({ default: module.AuthCallbackPage }))
+);
 
 export const router = createBrowserRouter(
   [
@@ -79,9 +90,9 @@ export const router = createBrowserRouter(
     { path: '/setup', element: <Navigate to="/register" replace /> },
     { path: '/login', element: <LoginPage /> },
     { path: '/register', element: <RegisterPage /> },
-    { path: '/verify-otp', element: <VerifyOtpPage /> },
-    { path: '/enroll-2fa', element: <EnrollTotpPage /> },
-    { path: '/auth/callback', element: <AuthCallbackPage /> },
+    { path: '/verify-otp', element: withSuspense(<VerifyOtpPage />) },
+    { path: '/enroll-2fa', element: withSuspense(<EnrollTotpPage />) },
+    { path: '/auth/callback', element: withSuspense(<AuthCallbackPage />) },
     { path: '/404', element: <NotFoundPage /> },
     {
       path: '/',

@@ -11,7 +11,6 @@ import {
 } from '@/services/security/auth';
 import { logAudit } from '@/services/audit';
 import { clearWorkspaceKey } from '@/services/workspaceKey';
-import { ensureBundledTemplates } from '@/services/documents/bundledFormats';
 import { getSupabase } from '@/services/supabase';
 import type { Provider } from '@supabase/supabase-js';
 import { useSettingsStore } from '@/stores/useSettingsStore';
@@ -108,12 +107,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       } catch (error) {
         console.warn('[bootstrap] Demo account seeding skipped:', error);
       }
-      // Seed / refresh the bundled college formats (idempotent, best effort).
-      try {
-        await ensureBundledTemplates();
-      } catch (error) {
-        console.error('[bootstrap] Bundled college template seeding failed:', error);
-      }
       let hasAccounts = false;
       try {
         hasAccounts = await hasUsers();
@@ -121,6 +114,14 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         console.error('[bootstrap] Could not load accounts:', error);
       }
       set({ hasAccounts, bootstrapped: true });
+
+      // Seed / refresh bundled college formats in the background (idempotent).
+      // This is not required for auth or first paint, so it must not block boot.
+      void import('@/services/documents/bundledFormats')
+        .then(({ ensureBundledTemplates }) => ensureBundledTemplates())
+        .catch((error) => {
+          console.error('[bootstrap] Bundled college template seeding failed:', error);
+        });
     })().finally(() => {
       bootstrapPromise = null;
     });
