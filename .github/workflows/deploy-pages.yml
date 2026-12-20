@@ -18,12 +18,21 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Verify Supabase config
+        env:
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
+        run: |
+          if [ -z "$VITE_SUPABASE_URL" ] || [ -z "$VITE_SUPABASE_ANON_KEY" ]; then
+            echo "::error::Missing VITE_SUPABASE_URL / VITE_SUPABASE_ANON_KEY. Add them as repo-level Actions secrets or variables (Settings > Secrets and variables > Actions). Refusing to deploy a broken build."
+            exit 1
+          fi
       - name: Build
         run: npm run build:web
         env:
           VITE_BASE: /VP_ECF/
           # Supabase URL + publishable (anon) key are injected from repository
-          # secrets so no environment file is committed. Access is enforced by RLS.
+          # secrets/variables so no environment file is committed. Access is enforced by RLS.
           VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
       - name: Add SPA fallback
