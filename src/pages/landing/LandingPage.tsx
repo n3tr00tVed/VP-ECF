@@ -374,7 +374,7 @@ export function LandingPage() {
   const hasNamedInstitution = false;
   const showWorkspaceCta = !bootstrapped || hasAccounts;
   const primaryHref = showWorkspaceCta ? '/login' : '/register';
-  const primaryLabel = showWorkspaceCta ? 'Open workspace' : 'Create account';
+  const primaryLabel = isAuthenticated ? 'Open workspace' : (showWorkspaceCta ? 'Sign in' : 'Create account');
   const email = 'support@ecfflow.app';
   const phone: string = '';
   const telHref = phone ? `tel:${phone.replace(/[^\d+]/g, '')}` : undefined;

@@ -26,6 +26,7 @@ import {
   listUsers,
   setUserActive,
   setUserLogo,
+  updateUserAccount,
 } from '@/services/security/auth';
 import { listExamSessions } from '@/services/repositories/exams';
 import { countStudents, listDatasets } from '@/services/repositories/students';
@@ -92,16 +93,6 @@ function roleTone(role: UserRole | string): BadgeTone {
   return role === 'admin' ? 'primary' : 'info';
 }
 
-function validateNewUser(form: NewUserForm): Record<string, string> {
-  const errors: Record<string, string> = {};
-  if (!form.displayName.trim()) errors.displayName = 'Enter a display name.';
-  const emailError = validateEmailAddress(form.email);
-  if (emailError) errors.email = emailError;
-  const mobileError = validateMobileNumber(`${form.mobileCountryCode}${form.mobileNumber}`);
-  if (mobileError) errors.mobileNumber = mobileError;
-  if (form.password.length < 10) errors.password = 'Use at least 10 characters.';
-  return errors;
-}
 
 const AUDIT_COLUMNS: TableColumn<AuditLog>[] = [
   { key: 'timestamp', header: 'Time', render: (_value, row) => formatDateTime(row.timestamp) },
@@ -312,6 +303,7 @@ export function SettingsPage() {
   // --- Users ---------------------------------------------------------------
   const users = useAsync(async () => (canManage ? listUsers() : []), [canManage]);
   const [userModalOpen, setUserModalOpen] = useState(false);
+  const [editingUserId, setEditingUserId] = useState<string | null>(null);
   const [newUser, setNewUser] = useState<NewUserForm>({
     email: '',
     mobileCountryCode: '+91',
@@ -325,6 +317,7 @@ export function SettingsPage() {
   const [togglingId, setTogglingId] = useState<string | null>(null);
 
   function openUserModal() {
+    setEditingUserId(null);
     setNewUser({
       email: '',
       mobileCountryCode: '+91',
@@ -337,32 +330,70 @@ export function SettingsPage() {
     setUserModalOpen(true);
   }
 
+  function openEditUserModal(target: User) {
+    setEditingUserId(target.id);
+    setNewUser({
+      email: target.email ?? '',
+      mobileCountryCode: '+91',
+      mobileNumber: (target.mobileNumber ?? '').replace(/^\+91/, ''),
+      displayName: target.displayName ?? '',
+      password: '',
+      role: target.role,
+    });
+    setUserErrors({});
+    setUserModalOpen(true);
+  }
+
   async function submitNewUser(event: FormEvent) {
     event.preventDefault();
-    const validation = validateNewUser(newUser);
-    setUserErrors(validation);
-    if (Object.keys(validation).length > 0) return;
+    const errors: Record<string, string> = {};
+    if (!newUser.displayName.trim()) errors.displayName = 'Enter a display name.';
+    const mobileError = validateMobileNumber(`${newUser.mobileCountryCode}${newUser.mobileNumber}`);
+    if (mobileError) errors.mobileNumber = mobileError;
+    if (!editingUserId) {
+      const emailError = validateEmailAddress(newUser.email);
+      if (emailError) errors.email = emailError;
+      if (newUser.password.length < 10) errors.password = 'Use at least 10 characters.';
+    }
+    setUserErrors(errors);
+    if (Object.keys(errors).length > 0) return;
     setCreatingUser(true);
     try {
-      const created = await createUser({
-        email: newUser.email.trim(),
-        mobileNumber: `${newUser.mobileCountryCode}${newUser.mobileNumber.trim()}`,
-        displayName: newUser.displayName.trim(),
-        password: newUser.password,
-        role: newUser.role,
-      });
-      await logAudit({
-        userId,
-        action: 'create',
-        entityType: 'user',
-        entityId: created.id,
-        metadata: { role: created.role },
-      });
-      notify.success('User created', created.email);
+      if (editingUserId) {
+        const updated = await updateUserAccount(editingUserId, {
+          displayName: newUser.displayName.trim(),
+          mobileNumber: `${newUser.mobileCountryCode}${newUser.mobileNumber.trim()}`,
+          role: newUser.role,
+        });
+        await logAudit({
+          userId,
+          action: 'update',
+          entityType: 'user',
+          entityId: updated.id,
+          metadata: { role: updated.role },
+        });
+        notify.success('User updated', updated.displayName || updated.email);
+      } else {
+        const created = await createUser({
+          email: newUser.email.trim(),
+          mobileNumber: `${newUser.mobileCountryCode}${newUser.mobileNumber.trim()}`,
+          displayName: newUser.displayName.trim(),
+          password: newUser.password,
+          role: newUser.role,
+        });
+        await logAudit({
+          userId,
+          action: 'create',
+          entityType: 'user',
+          entityId: created.id,
+          metadata: { role: created.role },
+        });
+        notify.success('User created', created.email);
+      }
       users.reload();
       setUserModalOpen(false);
     } catch (error) {
-      notify.error('Could not create user', toErrorMessage(error));
+      notify.error(editingUserId ? 'Could not update user' : 'Could not create user', toErrorMessage(error));
     } finally {
       setCreatingUser(false);
     }
@@ -421,15 +452,20 @@ export function SettingsPage() {
       header: 'Actions',
       align: 'right',
       render: (_value, row) => (
-        <Button
-          size="sm"
-          variant="outline"
-          disabled={row.id === user?.id || togglingId === row.id}
-          title={row.id === user?.id ? 'You cannot deactivate your own account' : undefined}
-          onClick={() => void toggleActive(row)}
-        >
-          {row.isActive ? 'Deactivate' : 'Activate'}
-        </Button>
+        <div className="flex justify-end gap-2">
+          <Button size="sm" variant="outline" onClick={() => openEditUserModal(row)}>
+            Edit
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={row.id === user?.id || togglingId === row.id}
+            title={row.id === user?.id ? 'You cannot deactivate your own account' : undefined}
+            onClick={() => void toggleActive(row)}
+          >
+            {row.isActive ? 'Deactivate' : 'Activate'}
+          </Button>
+        </div>
       ),
     },
   ];
@@ -1008,8 +1044,8 @@ export function SettingsPage() {
       <Modal
         open={userModalOpen}
         onClose={() => setUserModalOpen(false)}
-        title="Add user"
-        description="Create a new account for this workspace."
+        title={editingUserId ? 'Edit user' : 'Add user'}
+        description={editingUserId ? 'Update account details for this user.' : 'Create a new account for this workspace.'}
         dismissible={!creatingUser}
         footer={
           <>
@@ -1021,7 +1057,7 @@ export function SettingsPage() {
               Cancel
             </Button>
             <Button type="submit" form="new-user-form" loading={creatingUser}>
-              Create user
+              {editingUserId ? 'Save changes' : 'Create user'}
             </Button>
           </>
         }
@@ -1037,16 +1073,18 @@ export function SettingsPage() {
               setNewUser(current => ({ ...current, displayName: event.target.value }))
             }
           />
-          <Input
-            label="Email"
-            type="email"
-            required
-            value={newUser.email}
-            error={userErrors.email}
-            hint={EMAIL_POLICY_HINT}
-            autoComplete="off"
-            onChange={event => setNewUser(current => ({ ...current, email: event.target.value }))}
-          />
+          {!editingUserId && (
+            <Input
+              label="Email"
+              type="email"
+              required
+              value={newUser.email}
+              error={userErrors.email}
+              hint={EMAIL_POLICY_HINT}
+              autoComplete="off"
+              onChange={event => setNewUser(current => ({ ...current, email: event.target.value }))}
+            />
+          )}
           <div className="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)]">
             <Select
               label="Country code"
@@ -1069,22 +1107,25 @@ export function SettingsPage() {
             />
           </div>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Input
-              label="Password"
-              type="password"
-              required
-              value={newUser.password}
-              error={userErrors.password}
-              hint="At least 10 characters."
-              autoComplete="new-password"
-              onChange={event =>
-                setNewUser(current => ({ ...current, password: event.target.value }))
-              }
-            />
+            {!editingUserId && (
+              <Input
+                label="Password"
+                type="password"
+                required
+                value={newUser.password}
+                error={userErrors.password}
+                hint="At least 10 characters."
+                autoComplete="new-password"
+                onChange={event =>
+                  setNewUser(current => ({ ...current, password: event.target.value }))
+                }
+              />
+            )}
             <Select
               label="Role"
               value={newUser.role}
               options={ROLE_OPTIONS}
+              disabled={editingUserId === user?.id}
               onChange={event =>
                 setNewUser(current => ({ ...current, role: event.target.value as UserRole }))
               }

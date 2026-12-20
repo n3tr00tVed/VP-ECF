@@ -16,6 +16,30 @@ import type { Provider } from '@supabase/supabase-js';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 import { toErrorMessage } from '@/utils/errors';
 
+const SESSION_MAX_AGE_MS = 3 * 24 * 60 * 60 * 1000;
+const SESSION_STARTED_KEY = 'exam-cell:session-started-at';
+
+function markSessionStarted(): void {
+  try { localStorage.setItem(SESSION_STARTED_KEY, String(Date.now())); } catch { /* ignore */ }
+}
+
+function clearSessionStarted(): void {
+  try { localStorage.removeItem(SESSION_STARTED_KEY); } catch { /* ignore */ }
+}
+
+function isSessionExpired(): boolean {
+  try {
+    const raw = localStorage.getItem(SESSION_STARTED_KEY);
+    if (!raw) return false;
+    const started = Number(raw);
+    if (!Number.isFinite(started) || started <= 0) return false;
+    return Date.now() - started > SESSION_MAX_AGE_MS;
+  } catch {
+    return false;
+  }
+}
+
+
 /**
  * Optional local-only demo module (`src/services/security/demoAccount.ts`).
  * The file is git-ignored and exists only on a developer's machine; fresh
@@ -99,6 +123,13 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (bootstrapPromise) return bootstrapPromise;
 
     bootstrapPromise = (async () => {
+      // Revoke local session after 3 days.
+      if (isSessionExpired()) {
+        void getSupabase()?.auth.signOut({ scope: 'local' });
+        clearSessionStarted();
+        clearWorkspaceKey();
+      }
+
       // Optional local-only demo seed (development machines only; absent —
       // and silently skipped — in production builds and fresh clones).
       try {
@@ -140,6 +171,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           entityType: 'user',
           entityId: outcome.user.id,
         });
+        markSessionStarted();
         set({ user: outcome.user, isAuthenticated: true, loading: false, error: null, requires2FA: false, pendingUserId: null, pendingUsername: null, pendingEnrollmentUserId: null });
         // Load the user's settings from Supabase (encrypted per-user) into the settings store.
         void useSettingsStore.getState().loadUserSettings(outcome.user.id);
@@ -326,7 +358,9 @@ export const useAuthStore = create<AuthState>((set, get) => ({
     if (user) {
       void logAudit({ userId: user.id, action: 'logout', entityType: 'user', entityId: user.id });
     }
-    void getSupabase()?.auth.signOut();
+    // Local scope keeps other devices signed in (multi-device support).
+    void getSupabase()?.auth.signOut({ scope: 'local' });
+    clearSessionStarted();
     clearWorkspaceKey();
     useSettingsStore.getState().clearUserSettings();
     set({

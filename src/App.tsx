@@ -70,6 +70,23 @@ export function App() {
     }
   }, [institutionLogo]);
 
+  // Revoke sessions after 3 days.
+  useEffect(() => {
+    if (!isAuthenticated) return;
+    const check = () => {
+      try {
+        const raw = localStorage.getItem('exam-cell:session-started-at');
+        if (!raw) return;
+        if (Date.now() - Number(raw) > 3 * 24 * 60 * 60 * 1000) logout();
+      } catch {
+        /* ignore */
+      }
+    };
+    check();
+    const id = window.setInterval(check, 60_000);
+    return () => window.clearInterval(id);
+  }, [isAuthenticated, logout]);
+
   // Auto-lock: sign the session out after a period of inactivity.
   useEffect(() => {
     if (!isAuthenticated || autoLockMinutes <= 0) return;

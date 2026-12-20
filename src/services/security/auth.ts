@@ -80,6 +80,18 @@ export async function hasUsers(): Promise<boolean> {
     // SECURITY DEFINER RPC that returns only a boolean; works before sign-in.
     const { data, error } = await supabase.rpc('app_has_users');
     if (!error && typeof data === 'boolean') return data;
+
+    // If the RPC is unavailable or denied, do not falsely report "no accounts".
+    // (That would show a misleading first-time setup prompt on existing deployments.)
+    if (error) {
+      const { data: sessionData } = await supabase.auth.getSession();
+      if (sessionData.session) {
+        const users = await loadUsers();
+        return users.length > 0;
+      }
+      return true;
+    }
+
     const { data: sessionData } = await supabase.auth.getSession();
     if (!sessionData.session) return false;
   }
@@ -730,6 +742,23 @@ export async function setUserActive(userId: string, isActive: boolean): Promise<
   const user = await loadUserById(userId);
   if (!user) return;
   await saveUserRecord({ ...user, isActive, updatedAt: nowIso() });
+}
+
+export async function updateUserAccount(
+  userId: string,
+  patch: { displayName?: string; mobileNumber?: string; role?: UserRole }
+): Promise<User> {
+  const user = await loadUserById(userId);
+  if (!user) throw new Error('User not found.');
+  const next: User = {
+    ...user,
+    displayName: patch.displayName?.trim() ? patch.displayName.trim() : user.displayName,
+    mobileNumber: patch.mobileNumber !== undefined ? normalizeMobileNumber(patch.mobileNumber) : user.mobileNumber,
+    role: patch.role ?? user.role,
+    updatedAt: nowIso(),
+  };
+  await saveUserRecord(next);
+  return next;
 }
 
 /** Store (or clear) the institution logo on an account so it follows sign-in. */
