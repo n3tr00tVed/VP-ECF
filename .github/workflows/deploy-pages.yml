@@ -24,8 +24,8 @@ jobs:
           VITE_BASE: /VP_ECF/
           # Supabase URL + publishable (anon) key are injected from repository
           # secrets so no environment file is committed. Access is enforced by RLS.
-          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
-          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
+          VITE_SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL || vars.VITE_SUPABASE_URL }}
+          VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY || vars.VITE_SUPABASE_ANON_KEY }}
       - name: Add SPA fallback
         run: |
           cp dist-web/index.html dist-web/404.html
