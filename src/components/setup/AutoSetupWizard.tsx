@@ -1133,7 +1133,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
     <Modal open={open} onClose={busy ? () => {} : onClose} title="Auto Setup Wizard" size="lg">
       <div className="space-y-5">
         <div className="flex items-center gap-2 text-sm text-slate-600">
-          <Sparkles className="h-4 w-4 text-emerald-600" />
+          <Sparkles className="h-4 w-4 text-primary-600" />
           <span>Upload student lists, seating charts and supervision charts together. Each file is detected and saved to its module, rooms/exam are created, and generated documents are saved in Documents.</span>
         </div>
 
@@ -1148,7 +1148,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
             ['exam','Exam'],
             ['review','Review'],
           ] as [Step,string][]).map(([s, label], i) => (
-            <div key={s} className={`rounded-full px-3 py-1.5 text-center ${step===s ? 'bg-emerald-100 text-emerald-800 font-semibold' : 'bg-slate-100 text-slate-500'}`}>
+            <div key={s} className={`rounded-full px-3 py-1.5 text-center ${step===s ? 'bg-primary-100 text-primary-800 font-semibold' : 'bg-slate-100 text-slate-500'}`}>
               {i+1}. {label}
             </div>
           ))}
@@ -1158,7 +1158,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
 
         {step === 'upload' && (
           <div className="space-y-4">
-            <div className="rounded-xl border border-dashed border-emerald-300 bg-emerald-50/50 p-5">
+            <div className="rounded-xl border border-dashed border-primary-300 bg-primary-50/50 p-5">
               <label className="block text-sm font-medium text-slate-800 mb-2">Upload data workbooks (.xlsx)</label>
               <input
                 type="file"
@@ -1173,12 +1173,12 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
             </div>
             {uploads.length > 0 && (
               <div className="rounded-lg bg-white border p-3 text-sm text-slate-700 space-y-2">
-                <div className="font-medium flex items-center gap-2"><FileSpreadsheet className="h-4 w-4 text-emerald-600" />{uploads.length} file(s) classified</div>
+                <div className="font-medium flex items-center gap-2"><FileSpreadsheet className="h-4 w-4 text-primary-600" />{uploads.length} file(s) classified</div>
                 <ul className="text-xs text-slate-600 space-y-1">
                   {uploads.map((u) => (
                     <li key={u.file.name + u.file.size} className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-slate-800">{u.file.name}</span>
-                      <span className={`rounded-full px-2 py-0.5 font-semibold ${u.kind === 'students' ? 'bg-emerald-100 text-emerald-800' : u.kind === 'seating' ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>
+                      <span className={`rounded-full px-2 py-0.5 font-semibold ${u.kind === 'students' ? 'bg-primary-100 text-primary-800' : u.kind === 'seating' ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>
                         {uploadKindLabel(u.kind)}
                       </span>
                       <span className="text-slate-500">
@@ -1209,7 +1209,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
               </Alert>
             ) : (
               <div className="rounded-lg bg-white border p-3 space-y-3">
-                <div className="font-medium flex items-center gap-2 text-sm text-slate-700"><FileSpreadsheet className="h-4 w-4 text-emerald-600" />{file.name}</div>
+                <div className="font-medium flex items-center gap-2 text-sm text-slate-700"><FileSpreadsheet className="h-4 w-4 text-primary-600" />{file.name}</div>
                 {sheets.length > 1 && <div className="text-xs text-amber-700 bg-amber-50 border border-amber-200 rounded p-2">Multiple sheets detected. Please select one sheet, or choose <b>All sheets together</b>.</div>}
                 <div className="flex flex-wrap gap-3 text-sm">
                   <label className="inline-flex items-center gap-2">
@@ -1258,7 +1258,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
             {hasTemplates && (
               <Alert tone="success">Format templates already exist ({formatTemplates.length}). You can continue, or upload more format files.</Alert>
             )}
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50/40 p-4 space-y-2">
+            <div className="rounded-xl border border-primary-200 bg-primary-50/40 p-4 space-y-2">
               <label className="block text-sm font-medium text-slate-800">Add all format files {hasTemplates ? '(optional)' : '(required)'}</label>
               <input
                 type="file"
@@ -1330,7 +1330,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
               <Input label="Class label" value={ttClassLabel} onChange={(e) => setTtClassLabel(e.target.value)} />
             </div>
             <div className="text-sm">
-              <span className={`rounded-full px-3 py-1 font-medium ${ttSemester % 2 === 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+              <span className={`rounded-full px-3 py-1 font-medium ${ttSemester % 2 === 0 ? 'bg-primary-100 text-primary-800' : 'bg-amber-100 text-amber-800'}`}>
                 {ttSemester % 2 === 0 ? 'EVEN' : 'ODD'} SEMESTER
               </span>
               <span className="ml-2 text-slate-500">{ttClassLabel}</span>
@@ -1720,7 +1720,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                           };
                           const benches = Math.min(Math.max(1, cfg.benches || maxBenches), maxBenches);
                           return (
-                            <div key={key} className={`grid gap-2 items-start rounded-md border px-2 py-2 sm:grid-cols-[auto_90px_minmax(0,1fr)_150px] ${selected ? 'bg-emerald-50/40 border-emerald-100' : 'bg-slate-50 border-slate-100 opacity-70'}`}>
+                            <div key={key} className={`grid gap-2 items-start rounded-md border px-2 py-2 sm:grid-cols-[auto_90px_minmax(0,1fr)_150px] ${selected ? 'bg-primary-50/40 border-primary-100' : 'bg-slate-50 border-slate-100 opacity-70'}`}>
                               <label className="inline-flex items-center gap-2 text-sm text-slate-800 pt-2">
                                 <input
                                   type="checkbox"
@@ -1799,7 +1799,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         {step === 'review' && (
           <div className="space-y-3">
             <div className="rounded-xl border bg-white p-4">
-              <div className="font-semibold text-slate-900 mb-2 flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-emerald-600" />Ready to run</div>
+              <div className="font-semibold text-slate-900 mb-2 flex items-center gap-2"><CheckCircle2 className="h-4 w-4 text-primary-600" />Ready to run</div>
               <ul className="text-sm text-slate-700 space-y-1">
                 <li>• Students: <b>{validation?.validRows ?? 0}</b> valid rows{file ? <> from <b>{file.name}</b></> : null}{importMode === 'all' ? <> (all {sheets.length} sheets together + each sheet saved separately)</> : null}</li>
                 <li>• Seating chart uploads: <b>{seatingUploads.length > 0 ? `${seatingUploads.length} file(s), ${allSeatingRows.length} row(s)` : 'generated from students'}</b></li>
@@ -1851,7 +1851,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 Next <ArrowRight className="h-4 w-4 ml-1" />
               </Button>
             ) : (
-              <Button onClick={() => void runAutoSetup()} disabled={busy} className="bg-emerald-600 hover:bg-emerald-700 text-white">
+              <Button onClick={() => void runAutoSetup()} disabled={busy} className="bg-primary-600 hover:bg-primary-700 text-white">
                 <Wand2 className="h-4 w-4 mr-2" /> {busy ? 'Setting up...' : 'Run Auto Setup'}
               </Button>
             )}

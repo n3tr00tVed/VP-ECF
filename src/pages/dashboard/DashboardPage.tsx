@@ -194,17 +194,17 @@ export function DashboardPage() {
     <>
       {header}
 
-      <Card className="mb-4 overflow-hidden border-emerald-200 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-lg">
+      <Card className="mb-4 overflow-hidden border-primary-200 bg-gradient-to-r from-[#009846] via-[#00a85a] to-[#007a3a] text-white shadow-lg">
         <CardBody className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide">
               <Sparkles className="h-3.5 w-3.5" /> New
             </div>
             <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-4xl">Auto Setup</h2>
-            <p className="mt-1 max-w-2xl text-base md:text-lg text-emerald-50">
+            <p className="mt-1 max-w-2xl text-base md:text-lg text-white/95">
               Upload your files once and let the system handle mapping, formats, rooms, timetable, supervisors, exam creation, seating, and document generation automatically.
             </p>
-            <div className="mt-3 flex flex-wrap gap-2 text-sm text-emerald-50/95">
+            <div className="mt-3 flex flex-wrap gap-2 text-sm text-white/95/95">
               <span className="rounded-full bg-white/15 px-3 py-1.5">1. Upload file</span>
               <span className="rounded-full bg-white/15 px-3 py-1.5">2. Select sheets</span>
               <span className="rounded-full bg-white/15 px-3 py-1.5">3. Add all formats</span>
@@ -216,10 +216,10 @@ export function DashboardPage() {
             </div>
           </div>
           <div className="shrink-0">
-            <Button onClick={() => setAutoOpen(true)} className="bg-white text-emerald-700 hover:bg-emerald-50 font-semibold shadow-md">
+            <Button onClick={() => setAutoOpen(true)} className="bg-white text-[#009846] hover:bg-primary-50 font-semibold shadow-md">
               <Rocket className="h-4 w-4 mr-2" /> Start Auto Setup
             </Button>
-            <p className="mt-2 text-[11px] text-emerald-50/90">Student files and format files are saved in Templates.</p>
+            <p className="mt-2 text-[11px] text-white/95/90">Student files and format files are saved in Templates.</p>
           </div>
         </CardBody>
       </Card>
