@@ -165,6 +165,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   const [supervisionAvailability, setSupervisionAvailability] = useState<Record<string, Record<string, boolean>>>({});
   const [supervisionAvailabilitySourceId, setSupervisionAvailabilitySourceId] = useState('');
   const [supervisionAllocationMode, setSupervisionAllocationMode] = useState<'balanced' | 'random'>('random');
+  const [supervisionPreviewSeed, setSupervisionPreviewSeed] = useState(0);
 
   const roomsAsync = useAsync(() => listRooms(), []);
   const existingRooms = roomsAsync.data ?? [];
@@ -301,7 +302,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
     } catch (e) {
       return { available: 0, required: 0, plan: null, reason: toErrorMessage(e) };
     }
-  }, [selectedUploadedSupervision, selectedSavedSupervision, effectiveSupervisionDateLabel, roomGroups, selectedPresetRooms, presetRoomConfig, supervisorsMode, supervisorsPerRoom, customPerRoom, department, supervisionAvailability, supervisionAvailabilitySourceId, supervisionDatasetId, supervisionAllocationMode]);
+  }, [selectedUploadedSupervision, selectedSavedSupervision, effectiveSupervisionDateLabel, roomGroups, selectedPresetRooms, presetRoomConfig, supervisorsMode, supervisorsPerRoom, customPerRoom, department, supervisionAvailability, supervisionAvailabilitySourceId, supervisionDatasetId, supervisionAllocationMode, supervisionPreviewSeed]);
 
 
   // Prefill the benches/classes controls from existing rooms once per open, so
@@ -1507,7 +1508,10 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
 
             {supervisionDatasetId && (
               <div className="rounded-lg border bg-slate-50 p-4">
-                <div className="text-sm font-medium text-slate-800 mb-2">Allocation preview</div>
+                <div className="flex items-center justify-between gap-3 mb-2">
+                  <div className="text-sm font-medium text-slate-800">Allocation preview</div>
+                  <Button type="button" variant="secondary" size="sm" onClick={() => setSupervisionPreviewSeed((n) => n + 1)}>Refresh preview</Button>
+                </div>
                 {!supervisionPreview ? (
                   <p className="text-xs text-slate-500">Select a dataset and date label to preview.</p>
                 ) : supervisionPreview.reason ? (
