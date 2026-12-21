@@ -1062,11 +1062,15 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       await loadExams();
       selectExam(exam.id);
       const summary = [
-        `${finalStudentCount} student(s)`,
-        `${importedSupervisionDatasets.length} supervision dataset(s)`,
-        `${generatedDocuments.length} document(s) saved to Documents`,
+        `Students: ${finalStudentCount} saved`,
+        `Rooms: ${rooms.length} saved`,
+        `Exams: 1 saved`,
+        `Seating: ${arrangement ? 'saved' : 'not generated'}`,
+        `Supervision: ${importedSupervisionDatasets.length} dataset(s)${supervisionDatasetId ? ' + allocation saved' : ' saved'}`,
+        `Templates: ${uploads.length + formatFiles.length} file(s) saved`,
+        `Documents: ${generatedDocuments.length} saved`,
       ].join(' · ');
-      notify.success('Auto setup complete', `Exam "${exam.name}" created — ${summary}.`);
+      notify.success('Auto setup complete', `Exam "${exam.name}" created. ${summary}.`);
       if (warnings.length > 0) {
         notify.warning('Auto setup completed with warnings', warnings[0]!);
       }
