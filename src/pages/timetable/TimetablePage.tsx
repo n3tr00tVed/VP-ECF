@@ -11,7 +11,7 @@ import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
 import type { Timetable, TimetableEntry } from '@/types';
 import { listTimetables, saveTimetable, deleteTimetable, makeEmptyRow } from '@/services/repositories/timetables';
-import { downloadTimetableDocx, downloadTimetableXlsx } from '@/services/documents/timetableDocument';
+import { downloadTimetableDocx, downloadTimetableXlsx, downloadCombinedTimetablesDocx } from '@/services/documents/timetableDocument';
 
 const DEPARTMENTS = ['IF', 'CO', 'EJ'].map((d) => ({ value: d, label: d }));
 const DIVISIONS = ['A', 'B', 'C', 'D'].map((d) => ({ value: d, label: d }));
@@ -19,6 +19,39 @@ const SEMESTERS = [1, 2, 3, 4, 5, 6].map((s) => ({ value: String(s), label: `Sem
 
 function termTypeForSemester(semester: number): 'odd' | 'even' {
   return semester % 2 === 0 ? 'even' : 'odd';
+}
+
+function parseTimeRange(value: string): { start: string; end: string } {
+  const parts = (value || '').split(/\s*(?:-|to|–)\s*/i).map((p) => p.trim()).filter(Boolean);
+  const to24 = (t: string) => {
+    if (!t) return '';
+    const m = t.match(/^(\d{1,2}):(\d{2})(?:\s*([AP]M))?$/i);
+    if (!m) return '';
+    let hh = Number(m[1]);
+    const mm = m[2];
+    const ap = m[3]?.toUpperCase();
+    if (ap === 'PM' && hh < 12) hh += 12;
+    if (ap === 'AM' && hh === 12) hh = 0;
+    return `${String(hh).padStart(2, '0')}:${mm}`;
+  };
+  return { start: to24(parts[0] ?? '') || (parts[0] ?? ''), end: to24(parts[1] ?? '') || (parts[1] ?? '') };
+}
+
+function formatTime12(value: string): string {
+  const m = (value || '').match(/^(\d{1,2}):(\d{2})$/);
+  if (!m) return value || '';
+  let hh = Number(m[1]);
+  const mm = m[2];
+  const ap = hh >= 12 ? 'PM' : 'AM';
+  hh = hh % 12 || 12;
+  return `${hh}:${mm} ${ap}`;
+}
+
+function makeTimeRange(start: string, end: string): string {
+  const s = formatTime12(start);
+  const e = formatTime12(end);
+  if (s && e) return `${s} - ${e}`;
+  return s || e || '';
 }
 
 function makeNew(dept = 'IF', semester = 1, division = 'A'): Timetable {
@@ -42,6 +75,7 @@ export function TimetablePage() {
   const user = useAuthStore((s) => s.user);
   const [items, setItems] = useState<Timetable[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
+  const [filterDept, setFilterDept] = useState<string>('ALL');
   const [draft, setDraft] = useState<Timetable>(makeNew());
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -129,6 +163,7 @@ export function TimetablePage() {
   }, [draft.department]);
 
   const selectedClass = `${draft.department}${draft.semester}K`;
+  const filteredItems = useMemo(() => filterDept === 'ALL' ? items : items.filter((t) => t.department === filterDept), [items, filterDept]);
 
   return (
     <div className="space-y-6">
@@ -136,7 +171,11 @@ export function TimetablePage() {
         title="Timetable"
         description="Create and download department timetables by semester and division."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
+            <Select label="" value={filterDept} onChange={(e) => setFilterDept(e.target.value)} options={[{value:'ALL',label:'All departments'},{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'EJ',label:'EJ'}]} />
+            <Button variant="secondary" onClick={() => void downloadCombinedTimetablesDocx(filteredItems.length ? filteredItems : [draft], `${filterDept === 'ALL' ? 'all-departments' : filterDept}-timetables.docx`)} disabled={busy || (filteredItems.length === 0 && !draft.title)}>
+              <Download className="h-4 w-4 mr-2" /> Combined DOCX
+            </Button>
             <Button variant="secondary" onClick={() => { const n = makeNew(draft.department, draft.semester, draft.division); setSelectedId(''); setDraft(n); }}>
               <Plus className="h-4 w-4 mr-2" /> New timetable
             </Button>
@@ -149,11 +188,11 @@ export function TimetablePage() {
 
       <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="Saved timetables" description={loading ? 'Loading...' : `${items.length} timetable(s)`} />
+          <CardHeader title="Saved timetables" description={loading ? 'Loading...' : `${filteredItems.length} timetable(s)`} />
           <CardBody className="space-y-2">
-            {items.length === 0 ? <EmptyState title="No timetables yet" description="Create a timetable for a department, semester and division." /> : (
+            {filteredItems.length === 0 ? <EmptyState title="No timetables yet" description="Create a timetable for a department, semester and division." /> : (
               <div className="space-y-2 max-h-[60vh] overflow-auto">
-                {items.map((t) => (
+                {filteredItems.map((t) => (
                   <button key={t.id} type="button" onClick={() => { setSelectedId(t.id); setDraft(t); }}
                     className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${selectedId === t.id ? 'border-primary-300 bg-primary-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
                     <div className="font-medium text-slate-900">{t.title}</div>
@@ -211,10 +250,24 @@ export function TimetablePage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {draft.rows.map((row) => (
+                  {draft.rows.map((row) => {
+                    const tr = parseTimeRange(row.time);
+                    const dateValue = /^\d{4}-\d{2}-\d{2}$/.test(row.date) ? row.date : (() => {
+                      const m = row.date.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+                      return m ? `${m[3]}-${m[2].padStart(2,'0')}-${m[1].padStart(2,'0')}` : '';
+                    })();
+                    return (
                     <tr key={row.id} className="border-t border-slate-100">
-                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.date} onChange={(e) => updateRow(row.id, { date: e.target.value })} placeholder="DD/MM/YYYY" /></td>
-                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.time} onChange={(e) => updateRow(row.id, { time: e.target.value })} placeholder="10:00 - 1:00" /></td>
+                      <td className="px-2 py-1.5">
+                        <input type="date" className="app-input !py-1.5" value={dateValue} onChange={(e) => updateRow(row.id, { date: e.target.value })} />
+                      </td>
+                      <td className="px-2 py-1.5">
+                        <div className="flex items-center gap-1">
+                          <input type="time" className="app-input !py-1.5" value={tr.start.match(/^\d{2}:\d{2}$/) ? tr.start : ''} onChange={(e) => updateRow(row.id, { time: makeTimeRange(e.target.value, tr.end.match(/^\d{2}:\d{2}$/) ? tr.end : '') })} />
+                          <span className="text-slate-400 text-xs">to</span>
+                          <input type="time" className="app-input !py-1.5" value={tr.end.match(/^\d{2}:\d{2}$/) ? tr.end : ''} onChange={(e) => updateRow(row.id, { time: makeTimeRange(tr.start.match(/^\d{2}:\d{2}$/) ? tr.start : '', e.target.value) })} />
+                        </div>
+                      </td>
                       <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseCode} onChange={(e) => updateRow(row.id, { courseCode: e.target.value })} placeholder="Code" /></td>
                       <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseName} onChange={(e) => updateRow(row.id, { courseName: e.target.value })} placeholder="Course name" /></td>
                       <td className="px-2 py-1.5 text-right">
@@ -223,7 +276,8 @@ export function TimetablePage() {
                         </button>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

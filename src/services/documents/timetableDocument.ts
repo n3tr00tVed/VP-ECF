@@ -36,10 +36,8 @@ export async function downloadTimetableXlsx(timetable: Timetable): Promise<void>
   downloadBlob(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${safeName(timetable.title || 'timetable')}.xlsx`);
 }
 
-export async function downloadTimetableDocx(timetable: Timetable): Promise<void> {
-  const docx = await import('docx');
-  const { Document, Packer, Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType } = docx as any;
-
+function buildTimetableBlocks(timetable: Timetable, docx: any) {
+  const { Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType } = docx;
   const headerCell = (text: string) =>
     new TableCell({
       shading: { fill: 'D9EAD3' },
@@ -52,26 +50,43 @@ export async function downloadTimetableDocx(timetable: Timetable): Promise<void>
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: [
       new TableRow({ children: ['Date', 'Time', 'Course Code', 'Course Name'].map(headerCell) }),
-      ...timetable.rows.map((r) => new TableRow({ children: [cell(r.date), cell(r.time), cell(r.courseCode), cell(r.courseName)] })),
+      ...(timetable.rows.length ? timetable.rows : [{ id: '', date: '', time: '', courseCode: '', courseName: '' }]).map((r) =>
+        new TableRow({ children: [cell(r.date), cell(r.time), cell(r.courseCode), cell(r.courseName)] })
+      ),
     ],
   });
 
+  return [
+    new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: timetable.title || 'TIME TABLE', bold: true, size: 32 })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `Department: ${timetable.department || '-'}   Semester: ${timetable.semester || '-'}   Division: ${timetable.division || '-'}`, size: 22 })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: timetable.classLabel || '', bold: true, size: 24 })] }),
+    new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `(${(timetable.termType || '').toUpperCase()} SEMESTER)`, size: 20 })] }),
+    new Paragraph({ text: '' }),
+    table,
+  ];
+}
+
+export async function downloadTimetableDocx(timetable: Timetable): Promise<void> {
+  const docx = await import('docx');
+  const { Document, Packer } = docx as any;
   const doc = new Document({
-    sections: [
-      {
-        properties: {},
-        children: [
-          new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: timetable.title || 'TIME TABLE', bold: true, size: 32 })] }),
-          new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `Department: ${timetable.department || '-'}   Semester: ${timetable.semester || '-'}   Division: ${timetable.division || '-'}`, size: 22 })] }),
-          new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: timetable.classLabel || '', bold: true, size: 24 })] }),
-          new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: `(${(timetable.termType || '').toUpperCase()} SEMESTER)`, size: 20 })] }),
-          new Paragraph({ text: '' }),
-          table,
-        ],
-      },
-    ],
+    sections: [{ properties: {}, children: buildTimetableBlocks(timetable, docx) }],
   });
-
   const blob = await Packer.toBlob(doc);
   downloadBlob(blob, `${safeName(timetable.title || 'timetable')}.docx`);
+}
+
+export async function downloadCombinedTimetablesDocx(timetables: Timetable[], filename = 'timetables.docx'): Promise<void> {
+  const docx = await import('docx');
+  const { Document, Packer, Paragraph, PageBreak } = docx as any;
+  const children: any[] = [];
+  timetables.forEach((t, idx) => {
+    children.push(...buildTimetableBlocks(t, docx));
+    if (idx < timetables.length - 1) {
+      children.push(new Paragraph({ children: [new PageBreak()] }));
+    }
+  });
+  const doc = new Document({ sections: [{ properties: {}, children }] });
+  const blob = await Packer.toBlob(doc);
+  downloadBlob(blob, safeName(filename.endsWith('.docx') ? filename : `${filename}.docx`));
 }
