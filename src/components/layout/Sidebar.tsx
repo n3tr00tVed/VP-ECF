@@ -33,6 +33,7 @@ const PRIMARY: NavItem[] = [
   { to: '/door-copy', label: 'Door Copy', icon: <DoorOpen className="h-5 w-5" /> },
   { to: '/attendance', label: 'Attendance Sheet', icon: <CalendarCheck className="h-5 w-5" /> },
   { to: '/supervision', label: 'Supervision', icon: <ClipboardList className="h-5 w-5" /> },
+  { to: '/timetable', label: 'Timetable', icon: <CalendarDays className="h-5 w-5" /> },
 ];
 
 const MANAGEMENT: NavItem[] = [
@@ -42,7 +43,6 @@ const MANAGEMENT: NavItem[] = [
   { to: '/q-bank', label: 'Q-Bank', icon: <FileQuestion className="h-5 w-5" /> },
   { to: '/documents', label: 'Documents', icon: <FileStack className="h-5 w-5" /> },
   { to: '/templates', label: 'Templates', icon: <LayoutTemplate className="h-5 w-5" /> },
-  { to: '/timetable', label: 'Timetable', icon: <CalendarDays className="h-5 w-5" /> },
   { to: '/settings', label: 'Settings', icon: <Settings className="h-5 w-5" /> },
 ];
 
