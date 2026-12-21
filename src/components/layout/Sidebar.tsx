@@ -180,25 +180,30 @@ export function Sidebar({
       transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
     >
       {/* Logo-only rail. Clicking it always returns to the dashboard. */}
-      <div className="flex h-24 w-full shrink-0 items-center justify-center border-b border-slate-200/80 px-2 bg-gradient-to-b from-white to-slate-50/80">
+      <div className="flex h-24 w-full shrink-0 items-center justify-center border-b border-slate-200/80 px-3 bg-gradient-to-br from-emerald-50 via-white to-teal-50">
         <Link
           to="/"
           onClick={onNavigate}
           aria-label="Go to dashboard"
           title="Go to dashboard"
-          className="rounded-xl bg-transparent p-1 transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
+          className="rounded-2xl bg-white/80 p-2 shadow-sm ring-1 ring-emerald-100 transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
         >
           <InstitutionLogo size="sm" />
         </Link>
       </div>
 
-      <div className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
+      <div className="flex-1 space-y-2 overflow-y-auto px-3 py-4">
+        {!collapsed && (
+          <p className="px-3 pb-1 text-xs font-bold uppercase tracking-[0.18em] text-primary-700/80">Main Menu</p>
+        )}
         <NavGroup
           items={[{ to: '/', label: 'Dashboard', icon: <LayoutDashboard className="h-5 w-5" /> }]}
           collapsed={collapsed}
           onNavigate={onNavigate}
         />
+        <div className="my-2 border-t border-slate-200/80" />
         <NavGroup title="Exam day" items={PRIMARY} collapsed={collapsed} onNavigate={onNavigate} />
+        <div className="my-2 border-t border-slate-200/80" />
         <NavGroup
           title="Management"
           items={MANAGEMENT}
