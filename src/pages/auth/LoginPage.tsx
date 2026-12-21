@@ -356,26 +356,16 @@ export function LoginPage() {
                   className="py-2.5"
                 />
 
-                <div className="space-y-1">
-                  <PasswordField
-                    label="Password"
-                    value={password}
-                    onChange={setPassword}
-                    placeholder="Enter your password"
-                    required
-                    hint="Enter your account password."
-                    autoComplete="current-password"
-                    disabled={isBusy}
-                  />
-                  <div className="flex justify-end">
-                    <Link
-                      to="/forgot-password"
-                      className="text-xs font-medium text-primary-600 hover:underline"
-                    >
-                      Forgot password?
-                    </Link>
-                  </div>
-                </div>
+                <PasswordField
+                  label="Password"
+                  value={password}
+                  onChange={setPassword}
+                  placeholder="Enter your password"
+                  required
+                  hint="Enter your account password."
+                  autoComplete="current-password"
+                  disabled={isBusy}
+                />
 
                 {error && <Alert tone="error">{error}</Alert>}
                 {formError && <Alert tone="error">{formError}</Alert>}

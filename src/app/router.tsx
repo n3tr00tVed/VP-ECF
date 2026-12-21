@@ -5,8 +5,6 @@ import { RequireAuth } from '@/components/layout/RequireAuth';
 import { RequirePermission } from '@/components/layout/RequirePermission';
 import { LoginPage } from '@/pages/auth/LoginPage';
 import { RegisterPage } from '@/pages/auth/RegisterPage';
-import { ForgotPasswordPage } from '@/pages/auth/ForgotPasswordPage';
-import { ResetPasswordPage } from '@/pages/auth/ResetPasswordPage';
 import { LandingPage } from '@/pages/landing/LandingPage';
 import { TermsPage } from '@/pages/legal/TermsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
@@ -89,8 +87,6 @@ export const router = createBrowserRouter(
     { path: '/setup', element: <Navigate to="/register" replace /> },
     { path: '/login', element: <LoginPage /> },
     { path: '/register', element: <RegisterPage /> },
-    { path: '/forgot-password', element: <ForgotPasswordPage /> },
-    { path: '/reset-password', element: <ResetPasswordPage /> },
     { path: '/verify-otp', element: withSuspense(<VerifyOtpPage />) },
     { path: '/enroll-2fa', element: withSuspense(<EnrollTotpPage />) },
     { path: '/404', element: <NotFoundPage /> },
