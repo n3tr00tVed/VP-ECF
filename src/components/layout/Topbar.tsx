@@ -59,13 +59,13 @@ export function Topbar() {
   }, [menuOpen]);
 
   return (
-    <header className="no-print sticky top-0 z-30 flex h-20 w-full shrink-0 items-center gap-2 border-b border-emerald-900/20 bg-gradient-to-r from-emerald-700 via-teal-600 to-cyan-700 px-3 text-white shadow-lg sm:gap-3 sm:px-5">
+    <header className="no-print sticky top-0 z-30 flex h-20 w-full shrink-0 items-center gap-2 border-b border-emerald-200 bg-white px-3 text-slate-800 shadow-sm sm:gap-3 sm:px-5">
       {/* Phones get an explicit drawer; larger screens collapse the rail. */}
       <motion.button
         type="button"
         onClick={openMobileNav}
         aria-label="Open navigation menu"
-        className="rounded-lg p-2.5 text-white/90 hover:bg-white/10 hover:text-white md:hidden"
+        className="rounded-lg p-2.5 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-900 md:hidden"
         whileTap={{ scale: 0.9, transition: { duration: 0.1 } }}
       >
         <Menu className="h-5 w-5" />
@@ -74,7 +74,7 @@ export function Topbar() {
         type="button"
         onClick={toggleSidebar}
         aria-label="Collapse or expand navigation"
-        className="hidden rounded-lg p-2.5 text-white/90 hover:bg-white/10 hover:text-white md:inline-flex"
+        className="hidden rounded-lg p-2.5 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-900 md:inline-flex"
         whileTap={{ scale: 0.9, transition: { duration: 0.1 } }}
       >
         <PanelLeftClose className="h-5 w-5" />
@@ -85,8 +85,8 @@ export function Topbar() {
         aria-label="Go to dashboard"
         className="flex min-w-0 flex-1 items-center rounded-md px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
       >
-        <span className="truncate text-sm font-bold uppercase tracking-[0.14em] text-white/95 sm:text-base">
-          {institutionName} <span className="text-emerald-100/90">· Exam Cell</span>
+        <span className="truncate text-sm font-bold uppercase tracking-[0.14em] text-emerald-900 sm:text-base">
+          {institutionName} <span className="text-emerald-600">· Exam Cell</span>
         </span>
       </Link>
 

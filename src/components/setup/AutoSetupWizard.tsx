@@ -1178,7 +1178,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                   {uploads.map((u) => (
                     <li key={u.file.name + u.file.size} className="flex flex-wrap items-center gap-2">
                       <span className="font-medium text-slate-800">{u.file.name}</span>
-                      <span className={`rounded-full px-2 py-0.5 font-semibold ${u.kind === 'students' ? 'bg-emerald-100 text-emerald-800' : u.kind === 'seating' ? 'bg-sky-100 text-sky-800' : 'bg-violet-100 text-violet-800'}`}>
+                      <span className={`rounded-full px-2 py-0.5 font-semibold ${u.kind === 'students' ? 'bg-emerald-100 text-emerald-800' : u.kind === 'seating' ? 'bg-green-100 text-green-800' : 'bg-teal-100 text-teal-800'}`}>
                         {uploadKindLabel(u.kind)}
                       </span>
                       <span className="text-slate-500">
