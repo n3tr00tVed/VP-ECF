@@ -15,7 +15,7 @@ import {
 
 import { Badge, type BadgeTone } from '@/components/ui/Badge';
 import { Button } from '@/components/ui/Button';
-import { Card, CardBody, CardHeader, StatCard } from '@/components/ui/Card';
+import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { ErrorState, LoadingBlock } from '@/components/ui/Feedback';
 import { DataTable } from '@/components/ui/Table';
 import { PageHeader } from '@/components/layout/PageHeader';
@@ -144,15 +144,17 @@ export function DashboardPage() {
   }
 
   const header = (
-    <PageHeader
-      title="Dashboard"
-      description="Overview of examinations, student data, rooms, seating and generated documents."
-      actions={
-        <Button variant="outline" size="sm" onClick={refresh}>
-          Refresh
-        </Button>
-      }
-    />
+    <div className="mb-2">
+      <PageHeader
+        title="Dashboard"
+        description="Overview of examinations, student data, rooms, seating and generated documents."
+        actions={
+          <Button variant="outline" size="md" onClick={refresh} className="text-base px-5">
+            Refresh
+          </Button>
+        }
+      />
+    </div>
   );
 
   if (overview.loading && !data) {
@@ -183,32 +185,34 @@ export function DashboardPage() {
     <>
       {header}
 
-      <Card className="mb-4 overflow-hidden border-emerald-200 bg-gradient-to-r from-emerald-600 via-emerald-500 to-teal-500 text-white shadow-lg">
-        <CardBody className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide">
-              <Sparkles className="h-3.5 w-3.5" /> New
+      <Card className="mb-6 overflow-hidden border-0 bg-gradient-to-r from-emerald-700 via-teal-600 to-cyan-600 text-white shadow-xl ring-1 ring-emerald-400/30">
+        <CardBody className="relative flex flex-col gap-6 p-6 md:flex-row md:items-center md:justify-between md:p-8">
+          <div className="absolute -right-10 -top-10 h-40 w-40 rounded-full bg-white/10 blur-2xl" aria-hidden="true" />
+          <div className="absolute bottom-0 right-1/3 h-24 w-24 rounded-full bg-cyan-300/10 blur-2xl" aria-hidden="true" />
+          <div className="relative">
+            <div className="inline-flex items-center gap-2 rounded-full bg-white/20 px-4 py-1.5 text-sm font-semibold uppercase tracking-wide shadow-sm">
+              <Sparkles className="h-4 w-4" /> Quick Start
             </div>
-            <h2 className="mt-3 text-2xl font-bold tracking-tight">Auto Setup</h2>
-            <p className="mt-1 max-w-2xl text-sm text-emerald-50">
+            <h2 className="mt-4 text-3xl font-extrabold tracking-tight md:text-4xl">Auto Setup</h2>
+            <p className="mt-3 max-w-2xl text-base leading-relaxed text-emerald-50 md:text-lg">
               Upload your files once and let the system handle mapping, formats, rooms, timetable, supervisors, exam creation, seating, and document generation automatically.
             </p>
-            <div className="mt-3 flex flex-wrap gap-2 text-xs text-emerald-50/95">
-              <span className="rounded-full bg-white/15 px-2 py-1">1. Upload file</span>
-              <span className="rounded-full bg-white/15 px-2 py-1">2. Select sheets</span>
-              <span className="rounded-full bg-white/15 px-2 py-1">3. Add all formats</span>
-              <span className="rounded-full bg-white/15 px-2 py-1">4. Rooms</span>
-              <span className="rounded-full bg-white/15 px-2 py-1">5. Time Table</span>
-              <span className="rounded-full bg-white/15 px-2 py-1">6. Supervisors</span>
-              <span className="rounded-full bg-white/15 px-2 py-1">7. Exam</span>
-              <span className="rounded-full bg-white/15 px-2 py-1">8. Review & run</span>
+            <div className="mt-4 flex flex-wrap gap-2.5 text-sm text-white/95">
+              <span className="rounded-full bg-white/20 px-3 py-1.5 font-medium">1. Upload file</span>
+              <span className="rounded-full bg-white/20 px-3 py-1.5 font-medium">2. Select sheets</span>
+              <span className="rounded-full bg-white/20 px-3 py-1.5 font-medium">3. Add formats</span>
+              <span className="rounded-full bg-white/20 px-3 py-1.5 font-medium">4. Rooms</span>
+              <span className="rounded-full bg-white/20 px-3 py-1.5 font-medium">5. Time Table</span>
+              <span className="rounded-full bg-white/20 px-3 py-1.5 font-medium">6. Supervisors</span>
+              <span className="rounded-full bg-white/20 px-3 py-1.5 font-medium">7. Exam</span>
+              <span className="rounded-full bg-white/20 px-3 py-1.5 font-medium">8. Review & run</span>
             </div>
           </div>
-          <div className="shrink-0">
-            <Button onClick={() => setAutoOpen(true)} className="bg-white text-emerald-700 hover:bg-emerald-50 font-semibold shadow-md">
-              <Rocket className="h-4 w-4 mr-2" /> Start Auto Setup
+          <div className="relative shrink-0">
+            <Button onClick={() => setAutoOpen(true)} className="bg-white text-emerald-700 hover:bg-emerald-50 font-bold shadow-lg text-base px-7 py-3 h-auto">
+              <Rocket className="h-5 w-5 mr-2" /> Start Auto Setup
             </Button>
-            <p className="mt-2 text-[11px] text-emerald-50/90">Student files and format files are saved in Templates.</p>
+            <p className="mt-3 text-sm text-emerald-50/95">Student files and formats are saved in Templates.</p>
           </div>
         </CardBody>
       </Card>
@@ -219,39 +223,28 @@ export function DashboardPage() {
         </Suspense>
       )}
 
-      <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
-        <button type="button" onClick={() => navigate('/examinations')} className="text-left transition-transform hover:-translate-y-0.5">
-          <StatCard
-            label="Examinations"
-            value={formatNumber(exams.length)}
-            hint={selectedExam ? `Selected: ${selectedExam.name}` : 'None selected'}
-          />
-        </button>
-        <button type="button" onClick={() => navigate('/students')} className="text-left transition-transform hover:-translate-y-0.5">
-          <StatCard
-            label="Student datasets"
-            value={formatNumber(data?.datasets.length ?? 0)}
-            hint={`${formatNumber(data?.totalStudents ?? 0)} students`}
-          />
-        </button>
-        <button type="button" onClick={() => navigate('/rooms')} className="text-left transition-transform hover:-translate-y-0.5">
-          <StatCard
-            label="Rooms"
-            value={`${formatNumber(data?.activeRooms.length ?? 0)} / ${formatNumber(data?.rooms.length ?? 0)}`}
-            hint="Active / total"
-          />
-        </button>
-        <button type="button" onClick={() => navigate('/documents')} className="text-left transition-transform hover:-translate-y-0.5">
-          <StatCard label="Documents generated" value={formatNumber(data?.documents.length ?? 0)} tone="primary" />
-        </button>
-        <button type="button" onClick={() => navigate('/documents')} className="text-left transition-transform hover:-translate-y-0.5">
-          <StatCard
-            label="Outdated documents"
-            value={formatNumber(outdatedCount)}
-            tone={outdatedCount > 0 ? 'warning' : 'default'}
-            hint={outdatedCount > 0 ? 'Regenerate after seating changes' : 'All up to date'}
-          />
-        </button>
+      <div className="grid gap-5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
+        {[
+          { label: 'Examinations', value: formatNumber(exams.length), hint: selectedExam ? `Selected: ${selectedExam.name}` : 'None selected', to: '/examinations', icon: GraduationCap, tone: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+          { label: 'Student datasets', value: formatNumber(data?.datasets.length ?? 0), hint: `${formatNumber(data?.totalStudents ?? 0)} students`, to: '/students', icon: Users, tone: 'bg-sky-50 text-sky-700 border-sky-200' },
+          { label: 'Rooms', value: `${formatNumber(data?.activeRooms.length ?? 0)} / ${formatNumber(data?.rooms.length ?? 0)}`, hint: 'Active / total', to: '/rooms', icon: Building2, tone: 'bg-amber-50 text-amber-700 border-amber-200' },
+          { label: 'Documents generated', value: formatNumber(data?.documents.length ?? 0), hint: 'All generated files', to: '/documents', icon: FileText, tone: 'bg-violet-50 text-violet-700 border-violet-200' },
+          { label: 'Outdated documents', value: formatNumber(outdatedCount), hint: outdatedCount > 0 ? 'Regenerate after seating changes' : 'All up to date', to: '/documents', icon: CalendarCheck, tone: outdatedCount > 0 ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-teal-50 text-teal-700 border-teal-200' },
+        ].map((item) => {
+          const Icon = item.icon;
+          return (
+            <button key={item.label} type="button" onClick={() => navigate(item.to)} className="text-left transition-all duration-200 hover:-translate-y-1 hover:shadow-lg">
+              <div className={`rounded-2xl border p-5 shadow-sm ${item.tone}`}>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-sm font-semibold uppercase tracking-wide opacity-80">{item.label}</p>
+                  <div className="rounded-xl bg-white/70 p-2 shadow-sm"><Icon className="h-5 w-5" /></div>
+                </div>
+                <p className="mt-3 text-4xl font-extrabold tracking-tight">{item.value}</p>
+                <p className="mt-2 text-sm font-medium opacity-80">{item.hint}</p>
+              </div>
+            </button>
+          );
+        })}
       </div>
 
       <div className="mt-4 grid gap-4 lg:grid-cols-3">
@@ -264,23 +257,23 @@ export function DashboardPage() {
             <CardBody>
               <ol className="space-y-3">
                 {WORKFLOW.map((item) => (
-                  <li key={item.step} className="flex items-start gap-3">
+                  <li key={item.step} className="flex items-start gap-4 rounded-xl border border-slate-100 bg-slate-50/60 p-3">
                     <span
-                      className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-primary-50 text-xs font-semibold text-primary-700"
+                      className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary-100 text-sm font-bold text-primary-700"
                       aria-hidden="true"
                     >
                       {item.step}
                     </span>
                     <div className="min-w-0 flex-1">
-                      <p className="text-sm font-medium text-slate-800">{item.title}</p>
-                      <p className="text-xs text-slate-500">{item.description}</p>
+                      <p className="text-base font-semibold text-slate-900">{item.title}</p>
+                      <p className="mt-0.5 text-sm text-slate-600">{item.description}</p>
                     </div>
                     <Link
                       to={item.to}
-                      className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-primary-700 hover:underline"
+                      className="inline-flex shrink-0 items-center gap-1 rounded-lg bg-white px-3 py-2 text-sm font-semibold text-primary-700 shadow-sm ring-1 ring-primary-100 hover:bg-primary-50"
                     >
                       {item.linkLabel}
-                      <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </Link>
                   </li>
                 ))}
@@ -299,32 +292,32 @@ export function DashboardPage() {
             <CardBody className="space-y-4">
               {selectedExam ? (
                 <>
-                  <div>
-                    <p className="text-base font-semibold text-slate-900">{selectedExam.name}</p>
-                    <p className="mt-0.5 text-sm text-slate-600">
+                  <div className="rounded-xl bg-slate-50 p-4">
+                    <p className="text-2xl font-bold text-slate-900">{selectedExam.name}</p>
+                    <p className="mt-2 text-base text-slate-700">
                       {formatDate(selectedExam.date)} · {selectedExam.session} · {to12Hour(selectedExam.startTime)}–
                       {to12Hour(selectedExam.endTime)}
                     </p>
-                    <p className="mt-0.5 text-xs text-slate-500">
+                    <p className="mt-1 text-sm text-slate-500">
                       Academic year {selectedExam.academicYear} · Semester {selectedExam.semester} ·{' '}
                       {selectedExam.examType}
                     </p>
                   </div>
 
-                  <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-slate-600">
-                    <span>
+                  <div className="flex flex-wrap gap-x-6 gap-y-2 text-sm text-slate-700">
+                    <span className="rounded-lg bg-white px-3 py-2 shadow-sm ring-1 ring-slate-200">
                       Arrangement version:{' '}
-                      <span className="font-medium text-slate-800">
+                      <span className="font-semibold text-slate-900">
                         {arrangement ? `v${arrangement.version}` : 'none yet'}
                       </span>
                     </span>
-                    <span>
-                      Documents: <span className="font-medium text-slate-800">{formatNumber(currentExamDocs.length)}</span>
+                    <span className="rounded-lg bg-white px-3 py-2 shadow-sm ring-1 ring-slate-200">
+                      Documents: <span className="font-semibold text-slate-900">{formatNumber(currentExamDocs.length)}</span>
                     </span>
                     {arrangement && (
-                      <span>
+                      <span className="rounded-lg bg-white px-3 py-2 shadow-sm ring-1 ring-slate-200">
                         Students placed:{' '}
-                        <span className="font-medium text-slate-800">{formatNumber(arrangement.seaters.length)}</span>
+                        <span className="font-semibold text-slate-900">{formatNumber(arrangement.seaters.length)}</span>
                       </span>
                     )}
                   </div>
@@ -342,15 +335,15 @@ export function DashboardPage() {
                   )}
 
                   <div>
-                    <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-slate-500">Quick links</p>
-                    <div className="flex flex-wrap gap-2">
+                    <p className="mb-3 text-sm font-bold uppercase tracking-wide text-slate-600">Quick links</p>
+                    <div className="flex flex-wrap gap-3">
                       {EXAM_LINKS.map((link) => (
                         <Link
                           key={link.to}
                           to={link.to}
-                          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm font-semibold text-slate-800 shadow-sm hover:-translate-y-0.5 hover:border-primary-200 hover:bg-primary-50 hover:text-primary-700"
                         >
-                          <link.icon className="h-3.5 w-3.5" aria-hidden="true" />
+                          <link.icon className="h-4 w-4" aria-hidden="true" />
                           {link.label}
                         </Link>
                       ))}
