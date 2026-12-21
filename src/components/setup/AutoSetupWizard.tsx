@@ -1264,6 +1264,10 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
 
         {step === 'supervision' && (
           <div className="space-y-4">
+            <div>
+              <h3 className="text-base font-semibold text-slate-900">Supervisors</h3>
+              <p className="text-sm text-slate-500">Select supervision data, department, availability, and allocation settings.</p>
+            </div>
             <Alert tone="info">
               Select the supervision workbook/dataset and allocation settings. The dataset and allocation will be saved to the Supervision module during setup.
             </Alert>
@@ -1717,9 +1721,9 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 variant="outline"
                 onClick={() => setStep(
                   step === 'review' ? 'exam' :
-                  step === 'exam' ? 'rooms' :
-                  step === 'rooms' ? 'supervision' :
-                  step === 'supervision' ? 'formats' :
+                  step === 'exam' ? 'supervision' :
+                  step === 'supervision' ? 'rooms' :
+                  step === 'rooms' ? 'formats' :
                   step === 'formats' ? 'sheets' :
                   'upload'
                 )}
@@ -1733,9 +1737,9 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 onClick={() => setStep(
                   step === 'upload' ? 'sheets' :
                   step === 'sheets' ? 'formats' :
-                  step === 'formats' ? 'supervision' :
-                  step === 'supervision' ? 'rooms' :
-                  step === 'rooms' ? 'exam' :
+                  step === 'formats' ? 'rooms' :
+                  step === 'rooms' ? 'supervision' :
+                  step === 'supervision' ? 'exam' :
                   'review'
                 )}
                 disabled={busy || (step === 'upload' && uploads.length === 0) || (step === 'sheets' && !canNextFromUpload) || (step === 'formats' && !hasTemplates && formatFiles.length === 0)}
