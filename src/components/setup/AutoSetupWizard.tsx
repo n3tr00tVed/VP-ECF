@@ -20,6 +20,7 @@ import {
   listSupervisionDatasets,
   saveAllocation,
   supervisionCounts,
+  updateSupervisionDataset,
 } from '@/services/repositories/supervision';
 import { allocateSupervisors } from '@/services/supervision/engine';
 import { generateDocument, downloadDocument } from '@/services/documents/engine';
@@ -40,7 +41,7 @@ import type {
 import { FIXED_MAX_BENCHES, FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
 import { DEPARTMENT_OPTIONS, DIVISION_OPTIONS } from '@/utils/departments';
 
-type Step = 'upload' | 'sheets' | 'formats' | 'rooms' | 'exam' | 'review';
+type Step = 'upload' | 'sheets' | 'formats' | 'supervision' | 'rooms' | 'exam' | 'review';
 
 interface RoomChoice {
   key: string;
@@ -154,8 +155,35 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   const [department, setDepartment] = useState('');
   const [division, setDivision] = useState('');
 
+  // Supervision step
+  const [supervisionDatasetId, setSupervisionDatasetId] = useState('');
+  const [supervisionDateLabel, setSupervisionDateLabel] = useState('');
+  const [supervisorsMode, setSupervisorsMode] = useState<'1' | '2' | '3' | 'custom'>('1');
+  const [supervisorsPerRoom, setSupervisorsPerRoom] = useState(1);
+  const [customPerRoom, setCustomPerRoom] = useState<Record<string, number>>({});
+  const [supervisionTouched, setSupervisionTouched] = useState(false);
+  const [supervisionAvailability, setSupervisionAvailability] = useState<Record<string, Record<string, boolean>>>({});
+  const [supervisionAvailabilitySourceId, setSupervisionAvailabilitySourceId] = useState('');
+
   const roomsAsync = useAsync(() => listRooms(), []);
   const existingRooms = roomsAsync.data ?? [];
+  const supervisionDatasetsAsync = useAsync(() => listSupervisionDatasets(), []);
+  const supervisionDatasets = supervisionDatasetsAsync.data ?? [];
+
+  const selectedUploadedSupervision = useMemo(
+    () => supervisionUploads.find((_, i) => supervisionDatasetId === `upload:${i}`) ?? null,
+    [supervisionUploads, supervisionDatasetId]
+  );
+  const selectedSavedSupervision = useMemo(
+    () => supervisionDatasets.find((d) => d.id === supervisionDatasetId) ?? null,
+    [supervisionDatasets, supervisionDatasetId]
+  );
+  const supervisionDates = selectedUploadedSupervision?.supervision?.dates ?? selectedSavedSupervision?.dates ?? [];
+  const effectiveSupervisionDateLabel =
+    supervisionDateLabel && supervisionDates.includes(supervisionDateLabel)
+      ? supervisionDateLabel
+      : matchDateLabel(supervisionDates, examDate) ?? supervisionDates[0] ?? '';
+
 
   // Blocks/rooms offered by the wizard: the fixed college presets plus any
   // custom rooms already in the workspace. Existing rooms are merged into
@@ -216,6 +244,62 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
     [roomGroups, selectedPresetRooms]
   );
 
+  const supervisionPreview = useMemo(() => {
+    const base = selectedUploadedSupervision?.supervision
+      ? ({
+          id: 'preview',
+          title: selectedUploadedSupervision.supervision.title,
+          dates: selectedUploadedSupervision.supervision.dates,
+          departments: selectedUploadedSupervision.supervision.departments,
+          availability: selectedUploadedSupervision.supervision.availability,
+          sourceFileName: selectedUploadedSupervision.file.name,
+          fileHash: selectedUploadedSupervision.fileHash,
+          importedAt: '',
+          updatedAt: '',
+        } as SupervisionDataset)
+      : selectedSavedSupervision;
+    if (!base || !effectiveSupervisionDateLabel) return null;
+    const dataset = { ...base, availability: supervisionAvailabilitySourceId === supervisionDatasetId ? supervisionAvailability : base.availability } as SupervisionDataset;
+    const selectedRooms = roomGroups
+      .flatMap((g) => g.rooms)
+      .filter((r) => selectedPresetRooms[r.key] ?? true)
+      .map((r) => ({
+        id: r.existing?.id ?? r.key,
+        name: r.name,
+        roomNumber: r.name,
+        block: r.block,
+        capacity: r.existing?.capacity ?? (presetRoomConfig[r.key]?.benches ?? r.maxBenches),
+        floor: r.existing?.floor ?? 0,
+        rows: r.existing?.rows ?? 1,
+        cols: r.existing?.cols ?? 1,
+        benches: r.existing?.benches ?? (presetRoomConfig[r.key]?.benches ?? r.maxBenches),
+        seatsPerBench: r.existing?.seatsPerBench ?? 1,
+        features: r.existing?.features ?? [],
+        isActive: true,
+      } as Room));
+    if (selectedRooms.length === 0) return { available: 0, required: 0, plan: null, reason: 'Select rooms to preview allocation.' };
+    try {
+      const customPerRoomById = supervisorsMode === 'custom'
+        ? Object.fromEntries(selectedRooms.map((room) => {
+            const key = `${room.block}__${room.name}`;
+            return [room.id, Math.max(1, Number(customPerRoom[key] ?? 1))];
+          }))
+        : undefined;
+      const perRoom = Math.max(1, supervisorsPerRoom || 1);
+      const plan = allocateSupervisors(dataset, selectedRooms, effectiveSupervisionDateLabel, {}, perRoom, customPerRoomById);
+      const required = selectedRooms.reduce((sum, room) => {
+        const key = `${room.block}__${room.name}`;
+        const n = supervisorsMode === 'custom' ? Math.max(1, Number(customPerRoom[key] ?? 1)) : perRoom;
+        return sum + n;
+      }, 0);
+      const available = Object.values(dataset.availability ?? {}).filter((row) => row?.[effectiveSupervisionDateLabel]).length;
+      return { available, required, plan, reason: null as string | null };
+    } catch (e) {
+      return { available: 0, required: 0, plan: null, reason: toErrorMessage(e) };
+    }
+  }, [selectedUploadedSupervision, selectedSavedSupervision, effectiveSupervisionDateLabel, roomGroups, selectedPresetRooms, presetRoomConfig, supervisorsMode, supervisorsPerRoom, customPerRoom]);
+
+
   // Prefill the benches/classes controls from existing rooms once per open, so
   // saving from the wizard keeps each room's current configuration by default.
   const roomsHydratedRef = useRef(false);
@@ -262,8 +346,44 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       templatesAsync.reload();
       roomsAsync.reload();
       allClassesAsync.reload();
+      supervisionDatasetsAsync.reload();
+      setSupervisionTouched(false);
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    if (supervisionTouched) return;
+    if (supervisionDatasetId) return;
+    if (supervisionUploads.length > 0) setSupervisionDatasetId('upload:0');
+    else if (supervisionDatasets.length > 0) setSupervisionDatasetId(supervisionDatasets[0].id);
+  }, [open, supervisionTouched, supervisionDatasetId, supervisionUploads, supervisionDatasets]);
+
+  useEffect(() => {
+    if (!supervisionDatasetId) return;
+    const dates = selectedUploadedSupervision?.supervision?.dates ?? selectedSavedSupervision?.dates ?? [];
+    const match = matchDateLabel(dates, examDate);
+    setSupervisionDateLabel((prev) => (prev && dates.includes(prev) ? prev : (match ?? dates[0] ?? '')));
+  }, [supervisionDatasetId, examDate, selectedUploadedSupervision, selectedSavedSupervision]);
+
+  useEffect(() => {
+    const sourceId = supervisionDatasetId || '';
+    const dataset = selectedUploadedSupervision?.supervision
+      ? { availability: selectedUploadedSupervision.supervision.availability }
+      : selectedSavedSupervision;
+    if (!sourceId || !dataset) {
+      if (!sourceId) {
+        setSupervisionAvailability({});
+        setSupervisionAvailabilitySourceId('');
+      }
+      return;
+    }
+    if (supervisionAvailabilitySourceId === sourceId) return;
+    const cloned: Record<string, Record<string, boolean>> = {};
+    for (const [fid, row] of Object.entries(dataset.availability ?? {})) cloned[fid] = { ...(row ?? {}) };
+    setSupervisionAvailability(cloned);
+    setSupervisionAvailabilitySourceId(sourceId);
+  }, [supervisionDatasetId, selectedUploadedSupervision, selectedSavedSupervision, supervisionAvailabilitySourceId]);
 
   useEffect(() => {
     if (!open) return;
@@ -704,35 +824,85 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
 
       const students = await getAllStudentsForDataset(ds.id);
 
-      // 5. Supervision module: save every uploaded supervision dataset and
-      //    allocate supervisors for the exam date when a date column matches.
+      // 5. Supervision module: save uploaded supervision datasets and create
+      //    an allocation using the settings chosen in the Supervision step.
       const importedSupervisionDatasets: SupervisionDataset[] = [];
-      if (supervisionUploads.length > 0) {
+      const supervisionDatasetByUploadIndex = new Map<number, SupervisionDataset>();
+      if (supervisionUploads.length > 0 || supervisionDatasetId) {
         const existingSupervision = await listSupervisionDatasets();
-        for (const upload of supervisionUploads) {
+        for (let i = 0; i < supervisionUploads.length; i++) {
+          const upload = supervisionUploads[i]!;
           const parsed = upload.supervision;
           if (!parsed) continue;
           let dataset = existingSupervision.find((item) => item.fileHash === upload.fileHash);
+          const isSelectedUpload = supervisionDatasetId === `upload:${i}`;
+          const availabilityForSave = isSelectedUpload && supervisionAvailabilitySourceId === supervisionDatasetId
+            ? supervisionAvailability
+            : parsed.availability;
           if (!dataset) {
             dataset = await createSupervisionDataset({
               title: parsed.title,
               dates: parsed.dates,
               departments: parsed.departments,
-              availability: parsed.availability,
+              availability: availabilityForSave,
               sourceFileName: upload.file.name,
               fileHash: upload.fileHash,
             });
             existingSupervision.push(dataset);
+          } else if (isSelectedUpload && supervisionAvailabilitySourceId === supervisionDatasetId) {
+            const updated = await updateSupervisionDataset(dataset.id, { availability: supervisionAvailability });
+            if (updated) {
+              dataset = updated;
+              const idxExisting = existingSupervision.findIndex((d) => d.id === updated.id);
+              if (idxExisting >= 0) existingSupervision[idxExisting] = updated;
+            }
           }
+          supervisionDatasetByUploadIndex.set(i, dataset);
           if (!importedSupervisionDatasets.some((item) => item.id === dataset!.id)) {
             importedSupervisionDatasets.push(dataset);
           }
+        }
 
-          const dateLabel = matchDateLabel(parsed.dates, examDate);
-          if (dateLabel && rooms.length > 0) {
+        let datasetForAllocation: SupervisionDataset | undefined;
+        if (supervisionDatasetId.startsWith('upload:')) {
+          const idx = Number(supervisionDatasetId.slice('upload:'.length));
+          datasetForAllocation = supervisionDatasetByUploadIndex.get(idx);
+        } else if (supervisionDatasetId) {
+          datasetForAllocation = existingSupervision.find((d) => d.id === supervisionDatasetId) ?? selectedSavedSupervision ?? undefined;
+          if (datasetForAllocation && supervisionAvailabilitySourceId === supervisionDatasetId) {
+            const updated = await updateSupervisionDataset(datasetForAllocation.id, { availability: supervisionAvailability });
+            if (updated) {
+              datasetForAllocation = updated;
+              const idxExisting = existingSupervision.findIndex((d) => d.id === updated.id);
+              if (idxExisting >= 0) existingSupervision[idxExisting] = updated;
+            }
+          }
+        } else {
+          datasetForAllocation = undefined; // explicit "No supervision allocation"
+        }
+
+        if (datasetForAllocation && rooms.length > 0) {
+          const dateLabel = effectiveSupervisionDateLabel || matchDateLabel(datasetForAllocation.dates, examDate);
+          const datasetForRun = supervisionAvailabilitySourceId === supervisionDatasetId
+            ? { ...datasetForAllocation, availability: supervisionAvailability }
+            : datasetForAllocation;
+          if (dateLabel) {
             try {
-              const existingLoad = await supervisionCounts(dataset.id);
-              const plan = allocateSupervisors(dataset, rooms, dateLabel, existingLoad, 1);
+              const existingLoad = await supervisionCounts(datasetForAllocation.id);
+              const customPerRoomById = supervisorsMode === 'custom'
+                ? Object.fromEntries(rooms.map((room) => {
+                    const key = `${room.block}__${room.name}`;
+                    return [room.id, Math.max(1, Number(customPerRoom[key] ?? 1))];
+                  }))
+                : undefined;
+              const plan = allocateSupervisors(
+                datasetForRun,
+                rooms,
+                dateLabel,
+                existingLoad,
+                Math.max(1, supervisorsPerRoom || 1),
+                customPerRoomById
+              );
               const assignments: SupervisionAssignment[] = [
                 ...plan.roomAssignments.map((entry) => ({
                   id: newId(),
@@ -750,7 +920,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
               ];
               if (assignments.length > 0) {
                 await saveAllocation({
-                  datasetId: dataset.id,
+                  datasetId: datasetForAllocation.id,
                   examSessionId: exam.id,
                   date: examDate,
                   session,
@@ -760,8 +930,10 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 });
               }
             } catch (caught) {
-              warnings.push(`Supervision allocation for "${dataset.title}" failed: ${toErrorMessage(caught)}`);
+              warnings.push(`Supervision allocation for "${datasetForAllocation.title}" failed: ${toErrorMessage(caught)}`);
             }
+          } else {
+            warnings.push(`No matching supervision date label found for exam date ${examDate}.`);
           }
         }
       }
@@ -1070,6 +1242,232 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
           </div>
         )}
 
+        {step === 'supervision' && (
+          <div className="space-y-4">
+            <Alert tone="info">
+              Select the supervision workbook/dataset and allocation settings. The dataset and allocation will be saved to the Supervision module during setup.
+            </Alert>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <div>
+                <label className="block text-sm font-medium text-slate-800 mb-1">Supervision dataset</label>
+                <select
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  value={supervisionDatasetId}
+                  onChange={(e) => { setSupervisionTouched(true); setSupervisionDatasetId(e.target.value); }}
+                >
+                  <option value="">No supervision allocation</option>
+                  {supervisionUploads.length > 0 && (
+                    <optgroup label="Uploaded workbooks">
+                      {supervisionUploads.map((u, i) => (
+                        <option key={`upload:${i}`} value={`upload:${i}`}>{u.file.name} (uploaded)</option>
+                      ))}
+                    </optgroup>
+                  )}
+                  {supervisionDatasets.length > 0 && (
+                    <optgroup label="Saved datasets">
+                      {supervisionDatasets.map((d) => (
+                        <option key={d.id} value={d.id}>{d.title}</option>
+                      ))}
+                    </optgroup>
+                  )}
+                </select>
+                <p className="mt-1 text-xs text-slate-500">
+                  {supervisionUploads.length > 0
+                    ? `${supervisionUploads.length} supervision workbook(s) uploaded in this wizard.`
+                    : 'No supervision workbook uploaded. You can still use a saved dataset.'}
+                </p>
+              </div>
+
+              <div>
+                <label className="block text-sm font-medium text-slate-800 mb-1">Exam date label (workbook)</label>
+                <select
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  value={effectiveSupervisionDateLabel}
+                  onChange={(e) => setSupervisionDateLabel(e.target.value)}
+                  disabled={!supervisionDatasetId || supervisionDates.length === 0}
+                >
+                  {supervisionDates.length === 0 ? (
+                    <option value="">No date labels found</option>
+                  ) : (
+                    supervisionDates.map((d) => <option key={d} value={d}>{d}</option>)
+                  )}
+                </select>
+                <p className="mt-1 text-xs text-slate-500">Matched to exam date when possible.</p>
+              </div>
+            </div>
+
+            <div className="rounded-lg border bg-white p-4 space-y-3">
+              <div className="text-sm font-medium text-slate-800">Supervisors per room</div>
+              <div className="flex flex-wrap gap-4 text-sm text-slate-700">
+                {(['1', '2', '3', 'custom'] as const).map((mode) => (
+                  <label key={mode} className="inline-flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="supervisorsMode"
+                      checked={supervisorsMode === mode}
+                      onChange={() => {
+                        setSupervisorsMode(mode);
+                        if (mode !== 'custom') setSupervisorsPerRoom(Number(mode));
+                      }}
+                    />
+                    {mode === 'custom' ? 'Custom (per room)' : mode}
+                  </label>
+                ))}
+              </div>
+
+              {supervisorsMode === 'custom' ? (
+                <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+                  {roomGroups.flatMap((g) => g.rooms).map((room) => (
+                    <label key={room.key} className="flex items-center justify-between gap-3 rounded border border-slate-200 px-3 py-2 text-sm">
+                      <span className="text-slate-700">{room.name} <span className="text-slate-400">({room.block})</span></span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={10}
+                        className="w-20 rounded border border-slate-300 px-2 py-1 text-sm"
+                        value={customPerRoom[room.key] ?? 1}
+                        onChange={(e) => setCustomPerRoom((prev) => ({ ...prev, [room.key]: Math.max(1, Number(e.target.value) || 1) }))}
+                      />
+                    </label>
+                  ))}
+                  {roomGroups.flatMap((g) => g.rooms).length === 0 && (
+                    <p className="text-xs text-slate-500">No rooms available. Add/select rooms in the Rooms step.</p>
+                  )}
+                </div>
+              ) : (
+                <p className="text-xs text-slate-500">{supervisorsPerRoom} supervisor(s) will be assigned per selected room.</p>
+              )}
+            </div>
+
+            {supervisionDatasetId && (selectedUploadedSupervision?.supervision || selectedSavedSupervision) && (
+              <div className="rounded-lg border bg-white p-4 space-y-3">
+                <div className="flex items-center justify-between gap-3">
+                  <div>
+                    <div className="text-sm font-medium text-slate-800">Availability ({effectiveSupervisionDateLabel || 'no date'})</div>
+                    <p className="text-xs text-slate-500">Edit availability for the selected date label before allocation. Changes are saved to the Supervision module.</p>
+                  </div>
+                  <div className="flex gap-2">
+                    <Button type="button" variant="secondary" size="sm" disabled={!effectiveSupervisionDateLabel} onClick={() => {
+                      const date = effectiveSupervisionDateLabel;
+                      if (!date) return;
+                      const src = selectedUploadedSupervision?.supervision ?? selectedSavedSupervision;
+                      if (!src) return;
+                      const next: Record<string, Record<string, boolean>> = { ...supervisionAvailability };
+                      for (const dep of src.departments ?? []) for (const f of dep.faculties ?? []) next[f.id] = { ...(next[f.id] ?? {}), [date]: true };
+                      setSupervisionAvailability(next);
+                    }}>Mark all</Button>
+                    <Button type="button" variant="secondary" size="sm" disabled={!effectiveSupervisionDateLabel} onClick={() => {
+                      const date = effectiveSupervisionDateLabel;
+                      if (!date) return;
+                      const src = selectedUploadedSupervision?.supervision ?? selectedSavedSupervision;
+                      if (!src) return;
+                      const next: Record<string, Record<string, boolean>> = { ...supervisionAvailability };
+                      for (const dep of src.departments ?? []) for (const f of dep.faculties ?? []) next[f.id] = { ...(next[f.id] ?? {}), [date]: false };
+                      setSupervisionAvailability(next);
+                    }}>Clear</Button>
+                  </div>
+                </div>
+                <div className="max-h-56 overflow-auto rounded border border-slate-200">
+                  <table className="min-w-full text-xs">
+                    <thead className="bg-slate-50 sticky top-0">
+                      <tr>
+                        <th className="px-2 py-2 text-left font-medium text-slate-600">Faculty</th>
+                        <th className="px-2 py-2 text-left font-medium text-slate-600">Department</th>
+                        <th className="px-2 py-2 text-center font-medium text-slate-600">Available</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {(selectedUploadedSupervision?.supervision?.departments ?? selectedSavedSupervision?.departments ?? []).flatMap((dep) =>
+                        (dep.faculties ?? []).map((f) => {
+                          const checked = Boolean(supervisionAvailability?.[f.id]?.[effectiveSupervisionDateLabel]);
+                          return (
+                            <tr key={f.id} className="border-t border-slate-100">
+                              <td className="px-2 py-1.5 text-slate-800">{f.name}</td>
+                              <td className="px-2 py-1.5 text-slate-500">{dep.department || f.department || '-'}</td>
+                              <td className="px-2 py-1.5 text-center">
+                                <input
+                                  type="checkbox"
+                                  checked={checked}
+                                  disabled={!effectiveSupervisionDateLabel}
+                                  onChange={(e) => {
+                                    const date = effectiveSupervisionDateLabel;
+                                    if (!date) return;
+                                    setSupervisionAvailability((prev) => ({
+                                      ...prev,
+                                      [f.id]: { ...(prev[f.id] ?? {}), [date]: e.target.checked },
+                                    }));
+                                  }}
+                                />
+                              </td>
+                            </tr>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
+
+            {supervisionDatasetId && (
+              <div className="rounded-lg border bg-slate-50 p-4">
+                <div className="text-sm font-medium text-slate-800 mb-2">Allocation preview</div>
+                {!supervisionPreview ? (
+                  <p className="text-xs text-slate-500">Select a dataset and date label to preview.</p>
+                ) : supervisionPreview.reason ? (
+                  <p className="text-xs text-amber-700">{supervisionPreview.reason}</p>
+                ) : (
+                  <div className="space-y-1 text-xs text-slate-700">
+                    <div>Available faculty for <b>{effectiveSupervisionDateLabel || 'selected date'}</b>: <b>{supervisionPreview.available}</b></div>
+                    <div>Required supervisor slots: <b>{supervisionPreview.required}</b></div>
+                    <div>Planned room assignments: <b>{supervisionPreview.plan?.roomAssignments.length ?? 0}</b></div>
+                    <div>Relief supervisors: <b>{supervisionPreview.plan?.relief.length ?? 0}</b></div>
+                    {supervisionPreview.plan && supervisionPreview.available < supervisionPreview.required && (
+                      <div className="text-amber-700">Not enough available faculty for all required slots.</div>
+                    )}
+                    {supervisionPreview.plan && supervisionPreview.plan.roomAssignments.length > 0 && (
+                      <div className="mt-2 max-h-40 overflow-auto rounded border border-slate-200 bg-white">
+                        <table className="min-w-full text-xs">
+                          <thead className="bg-slate-50 sticky top-0">
+                            <tr>
+                              <th className="px-2 py-1.5 text-left font-medium text-slate-600">Room</th>
+                              <th className="px-2 py-1.5 text-left font-medium text-slate-600">Assigned faculty</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {(() => {
+                              const src = selectedUploadedSupervision?.supervision ?? selectedSavedSupervision;
+                              const byRoom = new Map<string, { room: string; names: string[] }>();
+                              for (const a of supervisionPreview.plan!.roomAssignments) {
+                                const k = `${a.block}__${a.roomName}`;
+                                const item = byRoom.get(k) ?? { room: `${a.roomName} (${a.block})`, names: [] };
+                                const name = src?.departments.flatMap((d) => d.faculties).find((f) => f.id === a.facultyId)?.name ?? a.facultyId;
+                                item.names.push(name);
+                                byRoom.set(k, item);
+                              }
+                              return [...byRoom.entries()].map(([k, v]) => (
+                                <tr key={k} className="border-t border-slate-100">
+                                  <td className="px-2 py-1.5 text-slate-800">{v.room}</td>
+                                  <td className="px-2 py-1.5 text-slate-600">{v.names.join(', ')}</td>
+                                </tr>
+                              ));
+                            })()}
+                          </tbody>
+                        </table>
+                      </div>
+                    )}
+                  </div>
+                )}
+              </div>
+            )}
+
+            <Alert tone="info">
+              Uploaded supervision workbooks are saved to the Supervision module. The allocation is saved for the exam when a matching date label exists.
+            </Alert>
+          </div>
+        )}
+
         {step === 'rooms' && (
           <div className="space-y-4">
             <Alert tone="info">
@@ -1201,7 +1599,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
               <ul className="text-sm text-slate-700 space-y-1">
                 <li>• Students: <b>{validation?.validRows ?? 0}</b> valid rows{file ? <> from <b>{file.name}</b></> : null}{importMode === 'all' ? <> (all {sheets.length} sheets together + each sheet saved separately)</> : null}</li>
                 <li>• Seating chart uploads: <b>{seatingUploads.length > 0 ? `${seatingUploads.length} file(s), ${allSeatingRows.length} row(s)` : 'generated from students'}</b></li>
-                <li>• Supervision uploads: <b>{supervisionUploads.length > 0 ? `${supervisionUploads.length} file(s)` : 'none'}</b></li>
+                <li>• Supervision uploads: <b>{supervisionUploads.length > 0 ? `${supervisionUploads.length} file(s)` : 'none'}</b>{supervisionDatasetId ? <> · dataset <b>{selectedUploadedSupervision?.file.name ?? selectedSavedSupervision?.title ?? supervisionDatasetId}</b> · date <b>{effectiveSupervisionDateLabel || 'N/A'}</b> · <b>{supervisorsMode === 'custom' ? 'custom per room' : `${supervisorsPerRoom}/room`}</b></> : ' · no allocation selected'}</li>
                 <li>• Rooms: <b>{selectedRoomCount} selected room(s)</b></li>
                 <li>• Exam: <b>{examName}</b> on <b>{examDate}</b> ({session})</li>
                 <li>• Output: seating + gate copy + door copy + attendance + supervision (saved in Documents & auto-downloaded)</li>
@@ -1221,7 +1619,8 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 onClick={() => setStep(
                   step === 'review' ? 'exam' :
                   step === 'exam' ? 'rooms' :
-                  step === 'rooms' ? 'formats' :
+                  step === 'rooms' ? 'supervision' :
+                  step === 'supervision' ? 'formats' :
                   step === 'formats' ? 'sheets' :
                   'upload'
                 )}
@@ -1235,7 +1634,8 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 onClick={() => setStep(
                   step === 'upload' ? 'sheets' :
                   step === 'sheets' ? 'formats' :
-                  step === 'formats' ? 'rooms' :
+                  step === 'formats' ? 'supervision' :
+                  step === 'supervision' ? 'rooms' :
                   step === 'rooms' ? 'exam' :
                   'review'
                 )}
