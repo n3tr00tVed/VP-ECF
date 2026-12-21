@@ -158,31 +158,6 @@ export function TimetablePage() {
     } catch (e) { setError(toErrorMessage(e)); }
   }
 
-  async function handleGenerateSet(term: 'odd' | 'even') {
-    setBusy(true); setError(null);
-    try {
-      const sems = term === 'odd' ? [1, 3, 5] : [2, 4, 6];
-      const dept = draft.department || 'IF';
-      const year = '2026-27';
-      for (const sem of sems) {
-        const cls = `${dept}${sem}K`;
-        await saveTimetable({
-          title: `Timetable for Class Test-1 (${term === 'odd' ? 'Odd' : 'Even'} Semester ${year})`,
-          department: dept,
-          semester: sem,
-          division: 'A',
-          classLabel: `Class: ${cls} - A/B/C/D`,
-          termType: term,
-          academicYear: year,
-          rows: [makeEmptyRow(), makeEmptyRow(), makeEmptyRow()],
-          createdBy: user?.id,
-        });
-      }
-      notify.success('Timetable set created', `${dept} ${term} semester set created.`);
-      await refresh();
-    } catch (e) { setError(toErrorMessage(e)); }
-    finally { setBusy(false); }
-  }
 
   async function handleUpload(file: File) {
     setBusy(true); setError(null);
@@ -227,8 +202,6 @@ export function TimetablePage() {
             }} disabled={busy || (filteredItems.length === 0 && !draft.title)}>
               <Download className="h-4 w-4 mr-2" /> Combined PDF
             </Button>
-            <Button variant="secondary" onClick={() => void handleGenerateSet('odd')} disabled={busy}>Odd set</Button>
-            <Button variant="secondary" onClick={() => void handleGenerateSet('even')} disabled={busy}>Even set</Button>
             <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
               Upload timetable
               <input type="file" accept=".docx,.xlsx,.xls" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value=''; if (f) void handleUpload(f); }} />

@@ -136,6 +136,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   const [importMode, setImportMode] = useState<'single' | 'all'>('single');
   const [datasetName, setDatasetName] = useState('Auto Setup Students');
   const [formatFiles, setFormatFiles] = useState<File[]>([]);
+  const [deptTimetableFormats, setDeptTimetableFormats] = useState<{ IF?: File; CO?: File; TE?: File }>({});
 
 
   const ROOM_PRESETS = FIXED_ROOM_PRESETS;
@@ -1267,7 +1268,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 onChange={(e) => void handleFormatFiles(Array.from(e.target.files ?? []))}
                 className="block w-full text-sm"
               />
-              <p className="text-xs text-slate-600">Select all format/template files from the <code>formats</code> folder (door copy, gate copy, attendance, supervision chart, question paper, etc.). Only .xlsx/.docx/.pdf are accepted. They will be saved in Templates.</p>
+              <p className="text-xs text-slate-600">Select all format/template files from the <code>formats</code> folder (door copy, gate copy, attendance, supervision chart, question paper, timetable formats, etc.). Only .xlsx/.docx/.pdf are accepted. They will be saved in Templates.</p>
             </div>
             {formatFiles.length > 0 ? (
               <div className="rounded-lg border bg-white p-3 text-sm text-slate-700">
@@ -1279,6 +1280,36 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
             ) : (
               <Alert tone={hasTemplates ? 'info' : 'warning'}>{hasTemplates ? 'No new format files selected. Existing templates will be used.' : 'Format files are required. Please upload all required format files to continue.'}</Alert>
             )}
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div>
+                <div className="text-sm font-medium text-slate-800">Timetable format (per department)</div>
+                <p className="text-xs text-slate-500">Upload timetable Word format for each department.</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {(['IF','CO','TE'] as const).map((dept) => (
+                  <label key={dept} className="block rounded-lg border border-slate-200 p-3">
+                    <span className="block text-sm font-medium text-slate-700 mb-2">{dept} timetable format</span>
+                    <input
+                      type="file"
+                      accept=".docx,.pdf"
+                      className="block w-full text-xs"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        e.currentTarget.value = '';
+                        if (!f) return;
+                        setDeptTimetableFormats((prev) => ({ ...prev, [dept]: f }));
+                        try {
+                          await saveUploadedAsTemplate(f, guessTemplateType(f.name), true);
+                          notify.success('Timetable format saved', `${dept}: ${f.name}`);
+                        } catch { /* non-fatal */ }
+                      }}
+                    />
+                    {deptTimetableFormats[dept] && <span className="mt-2 block text-xs text-primary-700">{deptTimetableFormats[dept]?.name}</span>}
+                  </label>
+                ))}
+              </div>
+            </div>
+
             {formatTemplates.length > 0 && (
               <div className="rounded-lg border bg-white p-3">
                 <div className="text-sm font-medium text-slate-800 mb-2">Format templates in this workspace ({formatTemplates.length})</div>
