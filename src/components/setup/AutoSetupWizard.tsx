@@ -828,6 +828,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       //    an allocation using the settings chosen in the Supervision step.
       const importedSupervisionDatasets: SupervisionDataset[] = [];
       const supervisionDatasetByUploadIndex = new Map<number, SupervisionDataset>();
+      let allocationDataset: SupervisionDataset | undefined;
       if (supervisionUploads.length > 0 || supervisionDatasetId) {
         const existingSupervision = await listSupervisionDatasets();
         for (let i = 0; i < supervisionUploads.length; i++) {
@@ -881,6 +882,10 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
           datasetForAllocation = undefined; // explicit "No supervision allocation"
         }
 
+        allocationDataset = datasetForAllocation;
+        if (datasetForAllocation && rooms.length === 0) {
+          warnings.push('Supervision allocation skipped because no rooms were selected.');
+        }
         if (datasetForAllocation && rooms.length > 0) {
           const dateLabel = effectiveSupervisionDateLabel || matchDateLabel(datasetForAllocation.dates, examDate);
           const datasetForRun = supervisionAvailabilitySourceId === supervisionDatasetId
@@ -1041,7 +1046,11 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         }
       }
 
-      for (const dataset of importedSupervisionDatasets) {
+      const supervisionDocsToGenerate = [...importedSupervisionDatasets];
+      if (allocationDataset && !supervisionDocsToGenerate.some((d) => d.id === allocationDataset!.id)) {
+        supervisionDocsToGenerate.push(allocationDataset);
+      }
+      for (const dataset of supervisionDocsToGenerate) {
         try {
           const allocations = await listAllocations(dataset.id);
           const doc = await generateSupervisionChartDocument({
@@ -1279,8 +1288,42 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 <p className="mt-1 text-xs text-slate-500">
                   {supervisionUploads.length > 0
                     ? `${supervisionUploads.length} supervision workbook(s) uploaded in this wizard.`
-                    : 'No supervision workbook uploaded. You can still use a saved dataset.'}
+                    : 'No supervision workbook uploaded. You can still use a saved dataset or import one here.'}
                 </p>
+                <div className="mt-2">
+                  <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50">
+                    Import supervision workbook
+                    <input
+                      type="file"
+                      accept=".xlsx,.xls,.csv"
+                      className="hidden"
+                      onChange={async (e) => {
+                        const f = e.target.files?.[0];
+                        e.currentTarget.value = '';
+                        if (!f) return;
+                        setBusy(true);
+                        setError(null);
+                        try {
+                          const classified = await classifyWorkbook(f);
+                          if (classified.kind !== 'supervision' || !classified.supervision) {
+                            throw new Error('This file is not a recognized supervision workbook.');
+                          }
+                          try { await saveUploadedAsTemplate(classified.file, templateTypeForUpload(classified), true); } catch { /* non-fatal */ }
+                          const nextIndex = uploads.filter((u) => u.kind === 'supervision').length;
+                          setUploads((prev) => [...prev, classified]);
+                          setSupervisionDatasetId(`upload:${nextIndex}`);
+                          setSupervisionTouched(true);
+                          setSupervisionAvailabilitySourceId(''); // force reload availability for new selection
+                          notify.success('Supervision workbook loaded', classified.file.name);
+                        } catch (err) {
+                          setError(toErrorMessage(err));
+                        } finally {
+                          setBusy(false);
+                        }
+                      }}
+                    />
+                  </label>
+                </div>
               </div>
 
               <div>
