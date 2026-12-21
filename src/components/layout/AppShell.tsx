@@ -1,4 +1,4 @@
-import { Suspense, useEffect, useState } from 'react';
+import { Suspense, useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import { X } from 'lucide-react';
@@ -11,12 +11,6 @@ import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { useUIStore } from '@/stores/useUIStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { pageTitleFor } from '@/app/pageTitles';
-
-const pageVariants = {
-  initial: { opacity: 0, y: 10, filter: 'blur(2px)' },
-  animate: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const } },
-  exit: { opacity: 0, y: -8, filter: 'blur(2px)', transition: { duration: 0.2, ease: [0.4, 0, 1, 1] as const } },
-};
 
 const drawerVariants = {
   hidden: { x: '-100%' },
@@ -33,17 +27,10 @@ const drawerVariants = {
  */
 export function AppShell() {
   const location = useLocation();
-  const [isLoaded, setIsLoaded] = useState(false);
   const mobileNavOpen = useUIStore(state => state.mobileNavOpen);
   const closeMobileNav = useUIStore(state => state.closeMobileNav);
 
   useDocumentTitle(pageTitleFor(location.pathname));
-
-  // Track initial load to avoid transition on first paint
-  useEffect(() => {
-    const timer = setTimeout(() => setIsLoaded(true), 0);
-    return () => clearTimeout(timer);
-  }, []);
 
   // A route change always dismisses the drawer.
   useEffect(() => {
@@ -115,13 +102,12 @@ export function AppShell() {
         <main className="app-canvas flex-1 overflow-y-auto overflow-x-hidden px-4 py-6 sm:px-6 sm:py-7 lg:px-9">
           <ErrorBoundary>
             <Suspense fallback={<LoadingBlock />}>
-              <AnimatePresence mode="wait">
+              <AnimatePresence mode="popLayout" initial={false}>
                 <motion.div
                   key={location.pathname}
-                  variants={pageVariants}
-                  initial={isLoaded ? 'initial' : 'animate'}
-                  animate="animate"
-                  exit="exit"
+                  initial={{ opacity: 0 }}
+                  animate={{ opacity: 1, transition: { duration: 0.18, ease: 'easeOut' } }}
+                  exit={{ opacity: 0, transition: { duration: 0.08, ease: 'easeIn' } }}
                   className="mx-auto w-full max-w-7xl"
                 >
                   <Outlet />
