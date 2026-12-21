@@ -12,6 +12,7 @@ import { newId } from '@/utils/id';
 import type { Timetable, TimetableEntry } from '@/types';
 import { listTimetables, saveTimetable, deleteTimetable, makeEmptyRow } from '@/services/repositories/timetables';
 import { downloadTimetableDocx, downloadTimetableXlsx, downloadCombinedTimetablesDocx } from '@/services/documents/timetableDocument';
+import { parseTimetableFile } from '@/services/timetable/import';
 
 const DEPARTMENTS = ['IF', 'CO', 'TE'].map((d) => ({ value: d, label: d }));
 const DIVISIONS = ['A', 'B', 'C', 'D'].map((d) => ({ value: d, label: d }));
@@ -183,6 +184,21 @@ export function TimetablePage() {
     finally { setBusy(false); }
   }
 
+  async function handleUpload(file: File) {
+    setBusy(true); setError(null);
+    try {
+      const parsed = await parseTimetableFile(file);
+      let lastId: string | undefined;
+      for (const t of parsed) {
+        const saved = await saveTimetable({ ...t, createdBy: user?.id });
+        lastId = saved.id;
+      }
+      notify.success('Timetable uploaded', `${parsed.length} timetable(s) imported from ${file.name}.`);
+      await refresh(lastId);
+    } catch (e) { setError(toErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
+
   const classOptions = useMemo(() => {
     const dept = draft.department || 'IF';
     return [1, 2, 3, 4, 5, 6].map((s) => ({ value: `${dept}${s}K`, label: `${dept}${s}K` }));
@@ -207,6 +223,10 @@ export function TimetablePage() {
             </Button>
             <Button variant="secondary" onClick={() => void handleGenerateSet('odd')} disabled={busy}>Odd set</Button>
             <Button variant="secondary" onClick={() => void handleGenerateSet('even')} disabled={busy}>Even set</Button>
+            <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Upload timetable
+              <input type="file" accept=".docx,.xlsx,.xls" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value=''; if (f) void handleUpload(f); }} />
+            </label>
             <Button variant="secondary" onClick={() => { const n = makeNew(draft.department, draft.semester, draft.division); setSelectedId(''); setDraft(n); }}>
               <Plus className="h-4 w-4 mr-2" /> New timetable
             </Button>
