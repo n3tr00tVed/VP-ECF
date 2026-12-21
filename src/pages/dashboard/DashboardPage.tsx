@@ -191,15 +191,16 @@ export function DashboardPage() {
             </div>
             <h2 className="mt-3 text-2xl font-bold tracking-tight">Auto Setup</h2>
             <p className="mt-1 max-w-2xl text-sm text-emerald-50">
-              Upload your student file once and let the system handle mapping, formats, rooms, exam creation, seating, and document generation automatically.
+              Upload your files once and let the system handle mapping, formats, rooms, supervisors, exam creation, seating, and document generation automatically.
             </p>
             <div className="mt-3 flex flex-wrap gap-2 text-xs text-emerald-50/95">
               <span className="rounded-full bg-white/15 px-2 py-1">1. Upload file</span>
               <span className="rounded-full bg-white/15 px-2 py-1">2. Select sheets</span>
               <span className="rounded-full bg-white/15 px-2 py-1">3. Add all formats</span>
               <span className="rounded-full bg-white/15 px-2 py-1">4. Rooms</span>
-              <span className="rounded-full bg-white/15 px-2 py-1">5. Exam</span>
-              <span className="rounded-full bg-white/15 px-2 py-1">6. Review & run</span>
+              <span className="rounded-full bg-white/15 px-2 py-1">5. Supervisors</span>
+              <span className="rounded-full bg-white/15 px-2 py-1">6. Exam</span>
+              <span className="rounded-full bg-white/15 px-2 py-1">7. Review & run</span>
             </div>
           </div>
           <div className="shrink-0">
