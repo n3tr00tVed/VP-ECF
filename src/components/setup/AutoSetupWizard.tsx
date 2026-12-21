@@ -1838,7 +1838,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 <li>• Rooms: <b>{selectedRoomCount} selected room(s)</b></li>
                 <li>• Timetable: <b>{ttDepartment}{ttSemester}K</b> Div <b>{ttDivision}</b> ({ttSemester % 2 === 0 ? 'Even' : 'Odd'}) · <b>{ttRows.filter(r=>r.date||r.time||r.courseCode||r.courseName).length}</b> row(s)</li>
                 <li>• Exam: <b>{examName}</b> on <b>{examDate}</b> ({session})</li>
-                <li>• Output: seating + gate copy + door copy + attendance + supervision (saved in Documents & auto-downloaded)</li>
+                <li>• Output: seating + gate copy + door copy + attendance + supervision (saved in Documents)</li>
                 <li>• Uploaded data files will be saved in their modules and mirrored in Templates</li>
                 <li>• Format files: <b>{formatFiles.length > 0 ? `${formatFiles.length} file(s) will be saved as templates` : (hasTemplates ? `using ${formatTemplates.length} existing format template(s)` : 'none')}</b></li>
               </ul>

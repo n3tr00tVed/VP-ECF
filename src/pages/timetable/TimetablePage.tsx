@@ -54,16 +54,21 @@ function makeTimeRange(start: string, end: string): string {
   return s || e || '';
 }
 
+function defaultClassLabel(dept: string, semester: number) {
+  const cls = `${dept}${semester}K`;
+  if (semester === 3 || semester === 4) return `Class: ${cls} -D2Y- A/B/C/D`;
+  return `Class: ${cls} - A/B/C`;
+}
+
 function makeNew(dept = 'IF', semester = 1): Timetable {
   const now = new Date().toISOString();
-  const cls = `${dept}${semester}K`;
   return {
     id: newId(),
     title: `Timetable for Class Test-1 (Odd Semester 2026-27)`,
     department: dept,
     semester,
     division: 'A',
-    classLabel: `Class: ${cls} - A/B/C/D`,
+    classLabel: defaultClassLabel(dept, semester),
     termType: termTypeForSemester(semester),
     rows: [makeEmptyRow(), makeEmptyRow(), makeEmptyRow()],
     createdAt: now,
@@ -117,8 +122,8 @@ export function TimetablePage() {
         const dept = patch.department ?? prev.department;
         const sem = patch.semester ?? prev.semester;
         next.termType = termTypeForSemester(sem);
-        const auto = `Class: ${dept}${sem}K - A/B/C/D`;
-        const prevAuto = `Class: ${prev.department}${prev.semester}K - A/B/C/D`;
+        const auto = defaultClassLabel(dept, sem);
+        const prevAuto = defaultClassLabel(prev.department, prev.semester);
         if (!prev.classLabel || prev.classLabel === prevAuto) next.classLabel = auto;
         const baseTitle = formatTitle || prev.title;
         next.title = applyTermToTitle(baseTitle, next.termType);
@@ -186,6 +191,17 @@ export function TimetablePage() {
     const dept = draft.department || 'IF';
     return [1, 2, 3, 4, 5, 6].map((s) => ({ value: `${dept}${s}K`, label: `${dept}${s}K` }));
   }, [draft.department]);
+
+  const classLabelOptions = useMemo(() => {
+    const dept = draft.department || 'IF';
+    const labels = [1, 2, 3, 4, 5, 6].map((s) => defaultClassLabel(dept, s));
+    // include labels extracted from saved/uploaded timetables for this department
+    for (const t of items) {
+      if (t.department === dept && t.classLabel && !labels.includes(t.classLabel)) labels.push(t.classLabel);
+    }
+    if (draft.classLabel && !labels.includes(draft.classLabel)) labels.push(draft.classLabel);
+    return labels.map((l) => ({ value: l, label: l.replace(/^Class:\s*/i, '') }));
+  }, [draft.department, draft.classLabel, items]);
 
   const selectedClass = `${draft.department}${draft.semester}K`;
   const filteredItems = useMemo(() => filterDept === 'ALL' ? items : items.filter((t) => t.department === filterDept), [items, filterDept]);
@@ -265,13 +281,13 @@ export function TimetablePage() {
               <Select label="Class" value={selectedClass} onChange={(e) => {
                 const v = e.target.value;
                 const sem = Number(v.replace(/\D/g, '')) || draft.semester;
-                updateDraft({ semester: sem, classLabel: `Class: ${v} - A/B/C/D` });
+                updateDraft({ semester: sem, classLabel: defaultClassLabel(draft.department, sem) });
               }} options={classOptions} />
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
               <Input label="Title" value={draft.title} onChange={(e) => updateDraft({ title: e.target.value })} />
-              <Input label="Class label (shown on timetable)" value={draft.classLabel} onChange={(e) => updateDraft({ classLabel: e.target.value })} />
+              <Select label="Class label (shown on timetable)" value={draft.classLabel} onChange={(e) => updateDraft({ classLabel: e.target.value })} options={classLabelOptions} />
             </div>
 
             <div className="flex flex-wrap items-center gap-3 text-sm">
