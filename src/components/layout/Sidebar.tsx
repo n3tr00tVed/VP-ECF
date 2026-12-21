@@ -71,8 +71,8 @@ function NavItemLink({
              */
             'flex items-center rounded-xl px-3.5 py-3 text-[15px] font-semibold transition-all duration-[320ms]',
             isActive
-              ? 'bg-gradient-to-r from-emerald-600 to-teal-500 text-white shadow-md shadow-emerald-200/60 ring-1 ring-inset ring-emerald-400/30'
-              : 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-900',
+              ? 'bg-primary-50 text-primary-800 ring-1 ring-inset ring-primary-200/70'
+              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
             collapsed && 'justify-center px-2'
           )
         }
@@ -122,7 +122,7 @@ function NavGroup({
              * gap, so the paddings animate together with it (overflow hidden
              * keeps the text clipped mid-flight).
              */
-            className="overflow-hidden px-3 text-xs font-extrabold uppercase tracking-[0.16em] text-teal-700/90"
+            className="overflow-hidden px-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500"
             initial={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
             animate={{ opacity: 1, height: 'auto', paddingTop: 16, paddingBottom: 4 }}
             exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
@@ -169,7 +169,7 @@ export function Sidebar({
   return (
     <motion.nav
       aria-label="Main navigation"
-      className="app-sidebar flex h-full shrink-0 flex-col overflow-hidden border-r border-emerald-200/70 shadow-sm bg-gradient-to-b from-emerald-50/70 via-white to-cyan-50/50"
+      className="app-sidebar flex h-full shrink-0 flex-col overflow-hidden border-r border-slate-200/80 shadow-sm"
       initial={false}
       animate={{ width: forceExpanded ? '100%' : collapsed ? '4.5rem' : '16.5rem' }}
       /*
@@ -180,30 +180,25 @@ export function Sidebar({
       transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
     >
       {/* Logo-only rail. Clicking it always returns to the dashboard. */}
-      <div className="flex h-28 w-full shrink-0 items-center justify-center border-b border-emerald-100 px-4 bg-gradient-to-br from-emerald-50 via-white to-green-50">
+      <div className="flex h-20 w-full shrink-0 items-center justify-center border-b border-slate-200/80 px-2">
         <Link
           to="/"
           onClick={onNavigate}
           aria-label="Go to dashboard"
           title="Go to dashboard"
-          className="flex w-full items-center justify-center rounded-2xl p-2 transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
+          className="rounded-xl bg-transparent p-1 transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
         >
-          <InstitutionLogo size="md" />
+          <InstitutionLogo size="sm" />
         </Link>
       </div>
 
-      <div className="flex-1 space-y-2 overflow-y-auto px-3 py-4">
-        {!collapsed && (
-          <p className="px-3 pb-1 text-xs font-extrabold uppercase tracking-[0.18em] text-emerald-700">Main Menu</p>
-        )}
+      <div className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
         <NavGroup
           items={[{ to: '/', label: 'Dashboard', icon: <LayoutDashboard className="h-5 w-5" /> }]}
           collapsed={collapsed}
           onNavigate={onNavigate}
         />
-        <div className="my-2 border-t border-slate-200/80" />
         <NavGroup title="Exam day" items={PRIMARY} collapsed={collapsed} onNavigate={onNavigate} />
-        <div className="my-2 border-t border-slate-200/80" />
         <NavGroup
           title="Management"
           items={MANAGEMENT}
@@ -219,12 +214,12 @@ export function Sidebar({
           title={collapsed ? 'Sign out' : undefined}
           aria-label="Sign out"
           className={cn(
-            'flex w-full items-center rounded-xl px-3.5 py-3 text-[15px] font-semibold text-slate-700 transition-all duration-200 hover:bg-red-50 hover:text-red-700',
+            'flex w-full items-center rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition-all duration-200 hover:bg-red-50 hover:text-red-700',
             collapsed && 'justify-center px-2'
           )}
         >
           <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
-          {!collapsed && <span className="ml-3">Sign out</span>}
+          {!collapsed && <span className="ml-3 text-[15px] font-semibold">Sign out</span>}
         </button>
       </div>
     </motion.nav>

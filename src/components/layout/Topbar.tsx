@@ -59,25 +59,25 @@ export function Topbar() {
   }, [menuOpen]);
 
   return (
-    <header className="no-print sticky top-0 z-30 flex h-20 w-full shrink-0 items-center gap-2 border-b border-emerald-200 bg-white px-3 text-slate-800 shadow-sm sm:gap-3 sm:px-5">
+    <header className="no-print sticky top-0 z-30 flex h-20 w-full shrink-0 items-center gap-2 border-b border-[#00622e]/40 bg-gradient-to-r from-[#009846] to-[#00622e] px-3 text-white shadow-sm sm:gap-3 sm:px-5">
       {/* Phones get an explicit drawer; larger screens collapse the rail. */}
       <motion.button
         type="button"
         onClick={openMobileNav}
         aria-label="Open navigation menu"
-        className="rounded-lg p-2.5 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-900 md:hidden"
+        className="rounded-md p-2 text-emerald-100 hover:bg-white/10 hover:text-white md:hidden"
         whileTap={{ scale: 0.9, transition: { duration: 0.1 } }}
       >
-        <Menu className="h-5 w-5" />
+        <Menu className="h-4 w-4" />
       </motion.button>
       <motion.button
         type="button"
         onClick={toggleSidebar}
         aria-label="Collapse or expand navigation"
-        className="hidden rounded-lg p-2.5 text-emerald-700 hover:bg-emerald-50 hover:text-emerald-900 md:inline-flex"
+        className="hidden rounded-md p-2 text-emerald-100 hover:bg-white/10 hover:text-white md:inline-flex"
         whileTap={{ scale: 0.9, transition: { duration: 0.1 } }}
       >
-        <PanelLeftClose className="h-5 w-5" />
+        <PanelLeftClose className="h-4 w-4" />
       </motion.button>
 
       <Link
@@ -85,8 +85,8 @@ export function Topbar() {
         aria-label="Go to dashboard"
         className="flex min-w-0 flex-1 items-center rounded-md px-1 py-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white/70"
       >
-        <span className="truncate text-sm font-bold uppercase tracking-[0.14em] text-emerald-900 sm:text-base">
-          {institutionName} <span className="text-emerald-600">· Exam Cell</span>
+        <span className="truncate text-xs font-semibold uppercase tracking-[0.14em] text-emerald-100 sm:text-sm">
+          {institutionName} · Exam Cell
         </span>
       </Link>
 
@@ -100,17 +100,17 @@ export function Topbar() {
             aria-haspopup="menu"
             aria-expanded={menuOpen}
             aria-label="Open account menu"
-            className="flex items-center gap-2.5 rounded-xl border border-white/30 bg-white/95 px-2.5 py-2 text-slate-800 shadow-md backdrop-blur-sm transition-colors hover:bg-white sm:px-3"
+            className="flex items-center gap-2.5 rounded-xl border border-white/90 bg-white px-2 py-1.5 text-slate-800 shadow-sm transition-colors hover:bg-emerald-50 sm:px-2.5"
             whileTap={{ scale: 0.98, transition: { duration: 0.1 } }}
           >
-            <span className="flex h-9 w-9 items-center justify-center rounded-full bg-gradient-to-br from-emerald-600 to-teal-600 text-sm font-bold text-white shadow-sm">
+            <span className="flex h-8 w-8 items-center justify-center rounded-full bg-[#009846] text-xs font-bold text-white shadow-sm">
               {user ? initials(user.displayName) : <UserCircle className="h-4 w-4" />}
             </span>
             <span className="hidden text-left sm:block">
-              <span className="block text-sm font-semibold text-slate-900">
+              <span className="block text-xs font-semibold text-slate-900">
                 {user?.displayName ?? 'Account'}
               </span>
-              <span className="block text-xs text-slate-500">
+              <span className="block text-[11px] text-slate-500">
                 {ROLE_LABELS[user?.role ?? 'viewer']}
               </span>
             </span>

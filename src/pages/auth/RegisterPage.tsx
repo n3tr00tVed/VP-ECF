@@ -19,22 +19,22 @@ import { cn } from '@/utils/cn';
 const springTransition: Transition = { type: 'spring', stiffness: 260, damping: 26 };
 
 const containerVariants: Variants = {
-  hidden: { opacity: 0, y: 18 },
+  hidden: { opacity: 0, y: 16 },
   visible: {
     opacity: 1,
     y: 0,
-    transition: { duration: 0.5, ...springTransition, staggerChildren: 0.07 },
+    transition: { duration: 0.45, ...springTransition, staggerChildren: 0.06 },
   },
 };
 
 const sectionVariants: Variants = {
-  hidden: { opacity: 0, y: 16, filter: 'blur(3px)' },
-  visible: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.42, ...springTransition } },
+  hidden: { opacity: 0, y: 14 },
+  visible: { opacity: 1, y: 0, transition: { duration: 0.35, ...springTransition } },
 };
 
 const formVariants: Variants = {
-  hidden: { opacity: 0, x: -10 },
-  visible: { opacity: 1, x: 0, transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const } },
+  hidden: { opacity: 0, x: -8 },
+  visible: { opacity: 1, x: 0, transition: { duration: 0.28 } },
 };
 
 /** Password input matching the sign-in page style. */
