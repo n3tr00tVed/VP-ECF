@@ -13,7 +13,7 @@ import type { Timetable, TimetableEntry } from '@/types';
 import { listTimetables, saveTimetable, deleteTimetable, makeEmptyRow } from '@/services/repositories/timetables';
 import { downloadTimetableDocx, downloadTimetableXlsx, downloadCombinedTimetablesDocx } from '@/services/documents/timetableDocument';
 
-const DEPARTMENTS = ['IF', 'CO', 'EJ'].map((d) => ({ value: d, label: d }));
+const DEPARTMENTS = ['IF', 'CO', 'TE'].map((d) => ({ value: d, label: d }));
 const DIVISIONS = ['A', 'B', 'C', 'D'].map((d) => ({ value: d, label: d }));
 const SEMESTERS = [1, 2, 3, 4, 5, 6].map((s) => ({ value: String(s), label: `Semester ${s}` }));
 
@@ -198,7 +198,7 @@ export function TimetablePage() {
         description="Create and download department timetables by semester and division."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Select label="" value={filterDept} onChange={(e) => setFilterDept(e.target.value)} options={[{value:'ALL',label:'All departments'},{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'EJ',label:'EJ'}]} />
+            <Select label="" value={filterDept} onChange={(e) => setFilterDept(e.target.value)} options={[{value:'ALL',label:'All departments'},{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'TE',label:'TE'}]} />
             <Button variant="secondary" onClick={() => {
               const list = (filteredItems.length ? filteredItems : [draft]).slice().sort((a,b)=>a.department.localeCompare(b.department) || a.semester-b.semester || a.division.localeCompare(b.division));
               void downloadCombinedTimetablesDocx(list, `${filterDept === 'ALL' ? 'all-departments' : filterDept}-timetables.docx`);
