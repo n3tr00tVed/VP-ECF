@@ -143,6 +143,12 @@ export function DashboardPage() {
     examDetail.reload();
   }
 
+  useEffect(() => {
+    const onFocus = () => refresh();
+    window.addEventListener('focus', onFocus);
+    return () => window.removeEventListener('focus', onFocus);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
   const header = (
     <div className="mb-2">
       <PageHeader
