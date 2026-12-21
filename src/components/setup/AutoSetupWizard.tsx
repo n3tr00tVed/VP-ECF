@@ -1109,16 +1109,17 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
           <span>Upload student lists, seating charts and supervision charts together. Each file is detected and saved to its module, rooms/exam are created, and generated documents are saved in Documents.</span>
         </div>
 
-        <div className="grid grid-cols-6 gap-2 text-xs">
+        <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4 lg:grid-cols-7">
           {([
             ['upload','Upload'],
             ['sheets','Sheets'],
             ['formats','Formats'],
             ['rooms','Rooms'],
+            ['supervision','Supervisors'],
             ['exam','Exam'],
             ['review','Review'],
           ] as [Step,string][]).map(([s, label], i) => (
-            <div key={s} className={`rounded-full px-3 py-1 text-center ${step===s ? 'bg-emerald-100 text-emerald-800 font-semibold' : 'bg-slate-100 text-slate-500'}`}>
+            <div key={s} className={`rounded-full px-3 py-1.5 text-center ${step===s ? 'bg-emerald-100 text-emerald-800 font-semibold' : 'bg-slate-100 text-slate-500'}`}>
               {i+1}. {label}
             </div>
           ))}
