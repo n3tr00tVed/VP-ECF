@@ -164,6 +164,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   const [supervisionTouched, setSupervisionTouched] = useState(false);
   const [supervisionAvailability, setSupervisionAvailability] = useState<Record<string, Record<string, boolean>>>({});
   const [supervisionAvailabilitySourceId, setSupervisionAvailabilitySourceId] = useState('');
+  const [supervisionAllocationMode, setSupervisionAllocationMode] = useState<'balanced' | 'random'>('random');
 
   const roomsAsync = useAsync(() => listRooms(), []);
   const existingRooms = roomsAsync.data ?? [];
@@ -286,7 +287,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
           }))
         : undefined;
       const perRoom = Math.max(1, supervisorsPerRoom || 1);
-      const plan = allocateSupervisors(dataset, selectedRooms, effectiveSupervisionDateLabel, {}, perRoom, customPerRoomById, department || undefined);
+      const plan = allocateSupervisors(dataset, selectedRooms, effectiveSupervisionDateLabel, {}, perRoom, customPerRoomById, department || undefined, supervisionAllocationMode);
       const required = selectedRooms.reduce((sum, room) => {
         const key = `${room.block}__${room.name}`;
         const n = supervisorsMode === 'custom' ? Math.max(1, Number(customPerRoom[key] ?? 1)) : perRoom;
@@ -300,7 +301,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
     } catch (e) {
       return { available: 0, required: 0, plan: null, reason: toErrorMessage(e) };
     }
-  }, [selectedUploadedSupervision, selectedSavedSupervision, effectiveSupervisionDateLabel, roomGroups, selectedPresetRooms, presetRoomConfig, supervisorsMode, supervisorsPerRoom, customPerRoom, department, supervisionAvailability, supervisionAvailabilitySourceId, supervisionDatasetId]);
+  }, [selectedUploadedSupervision, selectedSavedSupervision, effectiveSupervisionDateLabel, roomGroups, selectedPresetRooms, presetRoomConfig, supervisorsMode, supervisorsPerRoom, customPerRoom, department, supervisionAvailability, supervisionAvailabilitySourceId, supervisionDatasetId, supervisionAllocationMode]);
 
 
   // Prefill the benches/classes controls from existing rooms once per open, so
@@ -910,7 +911,8 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 existingLoad,
                 Math.max(1, supervisorsPerRoom || 1),
                 customPerRoomById,
-                department || undefined
+                department || undefined,
+                supervisionAllocationMode
               );
               const assignments: SupervisionAssignment[] = [
                 ...plan.roomAssignments.map((entry) => ({
@@ -1360,6 +1362,23 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
             </div>
 
             <div className="rounded-lg border bg-white p-4 space-y-3">
+              <div className="text-sm font-medium text-slate-800">Allocation order</div>
+              <div className="flex flex-wrap gap-4 text-sm text-slate-700">
+                {(['random', 'balanced'] as const).map((mode) => (
+                  <label key={mode} className="inline-flex items-center gap-2">
+                    <input
+                      type="radio"
+                      name="supervisionAllocationMode"
+                      checked={supervisionAllocationMode === mode}
+                      onChange={() => setSupervisionAllocationMode(mode)}
+                    />
+                    {mode === 'random' ? 'Random (recommended)' : 'Balanced (sequential/load-based)'}
+                  </label>
+                ))}
+              </div>
+            </div>
+
+            <div className="rounded-lg border bg-white p-4 space-y-3">
               <div className="text-sm font-medium text-slate-800">Supervisors per room</div>
               <div className="flex flex-wrap gap-4 text-sm text-slate-700">
                 {(['1', '2', '3', 'custom'] as const).map((mode) => (
@@ -1675,7 +1694,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
               <ul className="text-sm text-slate-700 space-y-1">
                 <li>• Students: <b>{validation?.validRows ?? 0}</b> valid rows{file ? <> from <b>{file.name}</b></> : null}{importMode === 'all' ? <> (all {sheets.length} sheets together + each sheet saved separately)</> : null}</li>
                 <li>• Seating chart uploads: <b>{seatingUploads.length > 0 ? `${seatingUploads.length} file(s), ${allSeatingRows.length} row(s)` : 'generated from students'}</b></li>
-                <li>• Supervision uploads: <b>{supervisionUploads.length > 0 ? `${supervisionUploads.length} file(s)` : 'none'}</b>{supervisionDatasetId ? <> · dataset <b>{selectedUploadedSupervision?.file.name ?? selectedSavedSupervision?.title ?? supervisionDatasetId}</b> · date <b>{effectiveSupervisionDateLabel || 'N/A'}</b> · <b>{supervisorsMode === 'custom' ? 'custom per room' : `${supervisorsPerRoom}/room`}</b></> : ' · no allocation selected'}</li>
+                <li>• Supervision uploads: <b>{supervisionUploads.length > 0 ? `${supervisionUploads.length} file(s)` : 'none'}</b>{supervisionDatasetId ? <> · dataset <b>{selectedUploadedSupervision?.file.name ?? selectedSavedSupervision?.title ?? supervisionDatasetId}</b> · date <b>{effectiveSupervisionDateLabel || 'N/A'}</b> · <b>{supervisorsMode === 'custom' ? 'custom per room' : `${supervisorsPerRoom}/room`}</b> · <b>{supervisionAllocationMode}</b></> : ' · no allocation selected'}</li>
                 <li>• Rooms: <b>{selectedRoomCount} selected room(s)</b></li>
                 <li>• Exam: <b>{examName}</b> on <b>{examDate}</b> ({session})</li>
                 <li>• Output: seating + gate copy + door copy + attendance + supervision (saved in Documents & auto-downloaded)</li>

@@ -287,7 +287,8 @@ export function allocateSupervisors(
   existingLoad: Record<string, number> = {},
   supervisorsPerRoom = 1,
   customPerRoom?: Record<string, number>,
-  departmentFilter?: string
+  departmentFilter?: string,
+  allocationMode: 'balanced' | 'random' = 'random'
 ): SupervisionAssignPlan {
   const clampCount = (value: number) =>
     Math.min(10, Math.max(1, Number.isFinite(value) ? Math.floor(value) : 1));
@@ -323,7 +324,16 @@ export function allocateSupervisors(
     );
   }
 
-  available.sort((a, b) => a.load - b.load || a.order - b.order);
+  if (allocationMode === 'random') {
+    for (let i = available.length - 1; i > 0; i -= 1) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const tmp = available[i]!;
+      available[i] = available[j]!;
+      available[j] = tmp;
+    }
+  } else {
+    available.sort((a, b) => a.load - b.load || a.order - b.order);
+  }
 
   const roomAssignments: { facultyId: string; roomId: string; roomName: string; block: string }[] = [];
   const assigned = new Set<string>();
