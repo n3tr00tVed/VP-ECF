@@ -180,15 +180,15 @@ export function Sidebar({
       transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
     >
       {/* Logo-only rail. Clicking it always returns to the dashboard. */}
-      <div className="flex h-24 w-full shrink-0 items-center justify-center border-b border-slate-200/80 px-3 bg-white">
+      <div className="flex h-28 w-full shrink-0 items-center justify-center border-b border-emerald-100 px-4 bg-gradient-to-br from-emerald-50 via-white to-green-50">
         <Link
           to="/"
           onClick={onNavigate}
           aria-label="Go to dashboard"
           title="Go to dashboard"
-          className="rounded-2xl bg-transparent p-1 transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
+          className="flex w-full items-center justify-center rounded-2xl p-2 transition-transform hover:scale-[1.02] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
         >
-          <InstitutionLogo size="sm" />
+          <InstitutionLogo size="md" />
         </Link>
       </div>
 
