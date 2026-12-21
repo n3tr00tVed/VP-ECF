@@ -71,8 +71,8 @@ function NavItemLink({
              */
             'flex items-center rounded-xl px-3.5 py-3 text-[15px] font-semibold transition-all duration-[320ms]',
             isActive
-              ? 'bg-primary-100 text-primary-900 ring-1 ring-inset ring-primary-300/80 shadow-sm'
-              : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950',
+              ? 'bg-gradient-to-r from-emerald-600 to-teal-500 text-white shadow-md shadow-emerald-200/60 ring-1 ring-inset ring-emerald-400/30'
+              : 'text-slate-700 hover:bg-emerald-50 hover:text-emerald-900',
             collapsed && 'justify-center px-2'
           )
         }
@@ -122,7 +122,7 @@ function NavGroup({
              * gap, so the paddings animate together with it (overflow hidden
              * keeps the text clipped mid-flight).
              */
-            className="overflow-hidden px-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500"
+            className="overflow-hidden px-3 text-xs font-extrabold uppercase tracking-[0.16em] text-teal-700/90"
             initial={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
             animate={{ opacity: 1, height: 'auto', paddingTop: 16, paddingBottom: 4 }}
             exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
@@ -169,7 +169,7 @@ export function Sidebar({
   return (
     <motion.nav
       aria-label="Main navigation"
-      className="app-sidebar flex h-full shrink-0 flex-col overflow-hidden border-r border-slate-200/80 shadow-sm"
+      className="app-sidebar flex h-full shrink-0 flex-col overflow-hidden border-r border-emerald-200/70 shadow-sm bg-gradient-to-b from-emerald-50/70 via-white to-cyan-50/50"
       initial={false}
       animate={{ width: forceExpanded ? '100%' : collapsed ? '4.5rem' : '16.5rem' }}
       /*
@@ -180,13 +180,13 @@ export function Sidebar({
       transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
     >
       {/* Logo-only rail. Clicking it always returns to the dashboard. */}
-      <div className="flex h-24 w-full shrink-0 items-center justify-center border-b border-slate-200/80 px-3 bg-gradient-to-br from-emerald-50 via-white to-teal-50">
+      <div className="flex h-24 w-full shrink-0 items-center justify-center border-b border-emerald-200/70 px-3 bg-gradient-to-br from-emerald-600 via-teal-600 to-cyan-600">
         <Link
           to="/"
           onClick={onNavigate}
           aria-label="Go to dashboard"
           title="Go to dashboard"
-          className="rounded-2xl bg-white/80 p-2 shadow-sm ring-1 ring-emerald-100 transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary-400 focus-visible:ring-offset-2 focus-visible:ring-offset-white"
+          className="rounded-2xl bg-white p-2 shadow-md ring-1 ring-white/60 transition-transform hover:scale-[1.03] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 focus-visible:ring-offset-emerald-600"
         >
           <InstitutionLogo size="sm" />
         </Link>
@@ -194,7 +194,7 @@ export function Sidebar({
 
       <div className="flex-1 space-y-2 overflow-y-auto px-3 py-4">
         {!collapsed && (
-          <p className="px-3 pb-1 text-xs font-bold uppercase tracking-[0.18em] text-primary-700/80">Main Menu</p>
+          <p className="px-3 pb-1 text-xs font-extrabold uppercase tracking-[0.18em] text-emerald-700">Main Menu</p>
         )}
         <NavGroup
           items={[{ to: '/', label: 'Dashboard', icon: <LayoutDashboard className="h-5 w-5" /> }]}
