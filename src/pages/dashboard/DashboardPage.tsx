@@ -236,11 +236,11 @@ export function DashboardPage() {
 
       <div className="grid gap-5 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         {[
-          { label: 'Examinations', value: formatNumber(exams.length), hint: selectedExam ? `Selected: ${selectedExam.name}` : 'None selected', to: '/examinations', icon: GraduationCap, tone: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
-          { label: 'Student datasets', value: formatNumber(data?.datasets.length ?? 0), hint: `${formatNumber(data?.totalStudents ?? 0)} students`, to: '/students', icon: Users, tone: 'bg-sky-50 text-sky-700 border-sky-200' },
-          { label: 'Rooms', value: `${formatNumber(data?.activeRooms.length ?? 0)} / ${formatNumber(data?.rooms.length ?? 0)}`, hint: 'Active / total', to: '/rooms', icon: Building2, tone: 'bg-amber-50 text-amber-700 border-amber-200' },
-          { label: 'Documents generated', value: formatNumber(data?.documents.length ?? 0), hint: 'All generated files', to: '/documents', icon: FileText, tone: 'bg-violet-50 text-violet-700 border-violet-200' },
-          { label: 'Outdated documents', value: formatNumber(outdatedCount), hint: outdatedCount > 0 ? 'Regenerate after seating changes' : 'All up to date', to: '/documents', icon: CalendarCheck, tone: outdatedCount > 0 ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-teal-50 text-teal-700 border-teal-200' },
+          { label: 'Examinations', value: formatNumber(exams.length), hint: selectedExam ? `Selected: ${selectedExam.name}` : 'None selected', to: '/examinations', icon: GraduationCap, tone: 'bg-white text-emerald-800 border-emerald-200' },
+          { label: 'Student datasets', value: formatNumber(data?.datasets.length ?? 0), hint: `${formatNumber(data?.totalStudents ?? 0)} students`, to: '/students', icon: Users, tone: 'bg-emerald-50/70 text-emerald-800 border-emerald-200' },
+          { label: 'Rooms', value: `${formatNumber(data?.activeRooms.length ?? 0)} / ${formatNumber(data?.rooms.length ?? 0)}`, hint: 'Active / total', to: '/rooms', icon: Building2, tone: 'bg-white text-emerald-800 border-emerald-200' },
+          { label: 'Documents generated', value: formatNumber(data?.documents.length ?? 0), hint: 'All generated files', to: '/documents', icon: FileText, tone: 'bg-emerald-50/70 text-emerald-800 border-emerald-200' },
+          { label: 'Outdated documents', value: formatNumber(outdatedCount), hint: outdatedCount > 0 ? 'Regenerate after seating changes' : 'All up to date', to: '/documents', icon: CalendarCheck, tone: outdatedCount > 0 ? 'bg-amber-50 text-amber-800 border-amber-200' : 'bg-white text-emerald-800 border-emerald-200' },
         ].map((item) => {
           const Icon = item.icon;
           return (

@@ -52,7 +52,8 @@
   }
 
   body {
-    @apply bg-slate-100 text-slate-800 antialiased;
+    @apply text-slate-800 antialiased;
+    background-color: #f6fbf8;
     /* Single scroll source: body does not scroll. The app shell scrolls its
        main area; public pages provide their own scroll container. */
     overflow: hidden;
@@ -145,18 +146,19 @@
 
   /* Warm paper canvas with restrained brand/amber light leaks. */
   .app-canvas {
-    background-color: rgb(var(--slate-100));
+    background-color: #f6fbf8;
     background-image:
-      radial-gradient(1100px 560px at 100% -10%, rgb(var(--primary-600) / 0.08), transparent 62%),
-      radial-gradient(900px 520px at -10% 18%, rgb(var(--primary-300) / 0.08), transparent 58%);
+      radial-gradient(1100px 560px at 100% -10%, rgb(var(--primary-600) / 0.10), transparent 62%),
+      radial-gradient(900px 520px at -10% 18%, rgb(var(--primary-200) / 0.35), transparent 58%),
+      linear-gradient(180deg, #f7fcf9 0%, #ffffff 100%);
     background-attachment: fixed;
   }
 
   .app-sidebar {
-    background-color: rgb(var(--white));
+    background-color: #ffffff;
     background-image:
-      radial-gradient(420px 260px at 100% 0%, rgb(var(--primary-200) / 0.45), transparent 68%),
-      linear-gradient(180deg, rgb(var(--white)) 0%, rgb(var(--slate-50)) 100%);
+      radial-gradient(420px 260px at 100% 0%, rgb(var(--primary-200) / 0.35), transparent 68%),
+      linear-gradient(180deg, #ffffff 0%, #f4fbf7 100%);
   }
 
   .app-hero {
