@@ -15,7 +15,6 @@ import { downloadTimetableDocx, downloadCombinedTimetablesDocx, downloadTimetabl
 import { parseTimetableFile } from '@/services/timetable/import';
 
 const DEPARTMENTS = ['IF', 'CO', 'TE'].map((d) => ({ value: d, label: d }));
-const DIVISIONS = ['A', 'B', 'C', 'D'].map((d) => ({ value: d, label: d }));
 const SEMESTERS = [1, 2, 3, 4, 5, 6].map((s) => ({ value: String(s), label: `Semester ${s}` }));
 
 function termTypeForSemester(semester: number): 'odd' | 'even' {
@@ -55,15 +54,15 @@ function makeTimeRange(start: string, end: string): string {
   return s || e || '';
 }
 
-function makeNew(dept = 'IF', semester = 1, division = 'A'): Timetable {
+function makeNew(dept = 'IF', semester = 1): Timetable {
   const now = new Date().toISOString();
   const cls = `${dept}${semester}K`;
   return {
     id: newId(),
-    title: `Timetable ${cls} ${division}`,
+    title: `Timetable for Class Test-1 (Odd Semester 2026-27)`,
     department: dept,
     semester,
-    division,
+    division: 'A',
     classLabel: `Class: ${cls} - A/B/C/D`,
     termType: termTypeForSemester(semester),
     rows: [makeEmptyRow(), makeEmptyRow(), makeEmptyRow()],
@@ -77,6 +76,7 @@ export function TimetablePage() {
   const [items, setItems] = useState<Timetable[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
   const [filterDept, setFilterDept] = useState<string>('ALL');
+  const [formatTitle, setFormatTitle] = useState<string>('Timetable for Class Test-1 (Odd Semester 2026-27)');
   const [draft, setDraft] = useState<Timetable>(makeNew());
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -104,20 +104,24 @@ export function TimetablePage() {
 
   useEffect(() => { void refresh(); }, []);
 
+  function applyTermToTitle(title: string, term: 'odd' | 'even') {
+    if (/even semester/i.test(title)) return title.replace(/even semester/ig, term === 'even' ? 'Even Semester' : 'Odd Semester');
+    if (/odd semester/i.test(title)) return title.replace(/odd semester/ig, term === 'even' ? 'Even Semester' : 'Odd Semester');
+    return title;
+  }
+
   function updateDraft(patch: Partial<Timetable>) {
     setDraft((prev) => {
       const next = { ...prev, ...patch };
-      if (patch.department !== undefined || patch.semester !== undefined || patch.division !== undefined) {
+      if (patch.department !== undefined || patch.semester !== undefined) {
         const dept = patch.department ?? prev.department;
         const sem = patch.semester ?? prev.semester;
-        const div = patch.division ?? prev.division;
         next.termType = termTypeForSemester(sem);
         const auto = `Class: ${dept}${sem}K - A/B/C/D`;
         const prevAuto = `Class: ${prev.department}${prev.semester}K - A/B/C/D`;
         if (!prev.classLabel || prev.classLabel === prevAuto) next.classLabel = auto;
-        if (!prev.title || prev.title === `Timetable ${prev.department}${prev.semester}K ${prev.division}`) {
-          next.title = `Timetable ${dept}${sem}K ${div}`;
-        }
+        const baseTitle = formatTitle || prev.title;
+        next.title = applyTermToTitle(baseTitle, next.termType);
       }
       return next;
     });
@@ -168,6 +172,10 @@ export function TimetablePage() {
         const saved = await saveTimetable({ ...t, createdBy: user?.id });
         lastId = saved.id;
       }
+      if (parsed[0]?.title) {
+        setFormatTitle(parsed[0].title);
+        setDraft((prev) => ({ ...prev, title: applyTermToTitle(parsed[0]!.title, termTypeForSemester(prev.semester)), termType: termTypeForSemester(prev.semester) }));
+      }
       notify.success('Timetable uploaded', `${parsed.length} timetable(s) imported from ${file.name}.`);
       await refresh(lastId);
     } catch (e) { setError(toErrorMessage(e)); }
@@ -186,7 +194,7 @@ export function TimetablePage() {
     <div className="space-y-6">
       <PageHeader
         title="Timetable"
-        description="Create and download department timetables by semester and division."
+        description="Upload department timetable formats, edit timetables, and download/print for all departments."
         actions={
           <div className="flex flex-wrap gap-2">
             <Select label="" value={filterDept} onChange={(e) => setFilterDept(e.target.value)} options={[{value:'ALL',label:'All departments'},{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'TE',label:'TE'}]} />
@@ -202,11 +210,17 @@ export function TimetablePage() {
             }} disabled={busy || (filteredItems.length === 0 && !draft.title)}>
               <Download className="h-4 w-4 mr-2" /> Combined PDF
             </Button>
+            <Button variant="secondary" onClick={() => {
+              const list = (items.length ? items : [draft]).slice().sort((a,b)=>a.department.localeCompare(b.department) || a.semester-b.semester);
+              void downloadCombinedTimetablesPdf(list, 'all-departments-timetables.pdf');
+            }} disabled={busy || (items.length === 0 && !draft.title)}>
+              <Download className="h-4 w-4 mr-2" /> Print all departments
+            </Button>
             <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
               Upload timetable
               <input type="file" accept=".docx,.xlsx,.xls" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value=''; if (f) void handleUpload(f); }} />
             </label>
-            <Button variant="secondary" onClick={() => { const n = makeNew(draft.department, draft.semester, draft.division); setSelectedId(''); setDraft(n); }}>
+            <Button variant="secondary" onClick={() => { const n = makeNew(draft.department, draft.semester); setSelectedId(''); setDraft(n); }}>
               <Plus className="h-4 w-4 mr-2" /> New timetable
             </Button>
             <Button onClick={() => void handleSave()} disabled={busy}><Save className="h-4 w-4 mr-2" />Save</Button>
@@ -220,13 +234,13 @@ export function TimetablePage() {
         <Card>
           <CardHeader title="Saved timetables" description={loading ? 'Loading...' : `${filteredItems.length} timetable(s)`} />
           <CardBody className="space-y-2">
-            {filteredItems.length === 0 ? <EmptyState title="No timetables yet" description="Create a timetable for a department, semester and division." /> : (
+            {filteredItems.length === 0 ? <EmptyState title="No timetables yet" description="Upload or create a timetable for a department and semester." /> : (
               <div className="space-y-2 max-h-[60vh] overflow-auto">
                 {filteredItems.map((t) => (
                   <button key={t.id} type="button" onClick={() => { setSelectedId(t.id); setDraft(t); }}
                     className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${selectedId === t.id ? 'border-primary-300 bg-primary-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
                     <div className="font-medium text-slate-900">{t.title}</div>
-                    <div className="text-xs text-slate-500">{t.department} · Sem {t.semester} · Div {t.division} · {t.termType}</div>
+                    <div className="text-xs text-slate-500">{t.department} · Sem {t.semester} · {t.termType}</div>
                   </button>
                 ))}
               </div>
@@ -237,7 +251,7 @@ export function TimetablePage() {
         <Card>
           <CardHeader
             title="Timetable details"
-            description="Set department/semester/division, then fill the table."
+            description="Set department and semester, then fill the table."
             actions={<div className="flex gap-2">
               <Button variant="secondary" size="sm" onClick={() => void handleDownload('docx')}><Download className="h-4 w-4 mr-1" />DOCX</Button>
               <Button variant="secondary" size="sm" onClick={() => void handleDownload('pdf')}><Download className="h-4 w-4 mr-1" />PDF</Button>
@@ -245,14 +259,13 @@ export function TimetablePage() {
             </div>}
           />
           <CardBody className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Select label="Department" value={draft.department} onChange={(e) => updateDraft({ department: e.target.value })} options={DEPARTMENTS} />
               <Select label="Semester" value={String(draft.semester)} onChange={(e) => updateDraft({ semester: Number(e.target.value) })} options={SEMESTERS} />
-              <Select label="Division" value={draft.division} onChange={(e) => updateDraft({ division: e.target.value })} options={DIVISIONS} />
               <Select label="Class" value={selectedClass} onChange={(e) => {
                 const v = e.target.value;
                 const sem = Number(v.replace(/\D/g, '')) || draft.semester;
-                updateDraft({ semester: sem, classLabel: `Class: ${v} - A/B/C/D`, title: `Timetable ${v} ${draft.division}` });
+                updateDraft({ semester: sem, classLabel: `Class: ${v} - A/B/C/D` });
               }} options={classOptions} />
             </div>
 
@@ -265,7 +278,7 @@ export function TimetablePage() {
               <span className={`rounded-full px-3 py-1 font-medium ${draft.termType === 'even' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
                 {draft.termType.toUpperCase()} SEMESTER
               </span>
-              <span className="text-slate-500">Class: {draft.department}{draft.semester}K · Division {draft.division} · ({draft.termType === 'even' ? 'Even' : 'Odd'})</span>
+              <span className="text-slate-500">Class: {draft.department}{draft.semester}K · ({draft.termType === 'even' ? 'Even' : 'Odd'})</span>
             </div>
 
             <div className="overflow-auto rounded-lg border border-slate-200">
