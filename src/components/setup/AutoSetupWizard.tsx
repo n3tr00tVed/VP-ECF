@@ -286,18 +286,21 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
           }))
         : undefined;
       const perRoom = Math.max(1, supervisorsPerRoom || 1);
-      const plan = allocateSupervisors(dataset, selectedRooms, effectiveSupervisionDateLabel, {}, perRoom, customPerRoomById);
+      const plan = allocateSupervisors(dataset, selectedRooms, effectiveSupervisionDateLabel, {}, perRoom, customPerRoomById, department || undefined);
       const required = selectedRooms.reduce((sum, room) => {
         const key = `${room.block}__${room.name}`;
         const n = supervisorsMode === 'custom' ? Math.max(1, Number(customPerRoom[key] ?? 1)) : perRoom;
         return sum + n;
       }, 0);
-      const available = Object.values(dataset.availability ?? {}).filter((row) => row?.[effectiveSupervisionDateLabel]).length;
+      const deptNeedle = department.trim().toLowerCase();
+      const available = dataset.departments
+        .flatMap((g) => g.faculties.filter((f) => !deptNeedle || (f.department || g.department || '').trim().toLowerCase() === deptNeedle || (g.department || '').trim().toLowerCase() === deptNeedle))
+        .filter((f) => Boolean((supervisionAvailabilitySourceId === supervisionDatasetId ? supervisionAvailability : dataset.availability)?.[f.id]?.[effectiveSupervisionDateLabel])).length;
       return { available, required, plan, reason: null as string | null };
     } catch (e) {
       return { available: 0, required: 0, plan: null, reason: toErrorMessage(e) };
     }
-  }, [selectedUploadedSupervision, selectedSavedSupervision, effectiveSupervisionDateLabel, roomGroups, selectedPresetRooms, presetRoomConfig, supervisorsMode, supervisorsPerRoom, customPerRoom]);
+  }, [selectedUploadedSupervision, selectedSavedSupervision, effectiveSupervisionDateLabel, roomGroups, selectedPresetRooms, presetRoomConfig, supervisorsMode, supervisorsPerRoom, customPerRoom, department, supervisionAvailability, supervisionAvailabilitySourceId, supervisionDatasetId]);
 
 
   // Prefill the benches/classes controls from existing rooms once per open, so
@@ -906,7 +909,8 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 dateLabel,
                 existingLoad,
                 Math.max(1, supervisorsPerRoom || 1),
-                customPerRoomById
+                customPerRoomById,
+                department || undefined
               );
               const assignments: SupervisionAssignment[] = [
                 ...plan.roomAssignments.map((entry) => ({
@@ -1342,6 +1346,17 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 </select>
                 <p className="mt-1 text-xs text-slate-500">Matched to exam date when possible.</p>
               </div>
+              <div>
+                <label className="block text-sm font-medium text-slate-800 mb-1">Department (for supervision)</label>
+                <select
+                  className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                >
+                  {DEPARTMENT_OPTIONS.map((o) => <option key={o.value || 'all'} value={o.value}>{o.label}</option>)}
+                </select>
+                <p className="mt-1 text-xs text-slate-500">Allocation will prefer/filter faculty from this department.</p>
+              </div>
             </div>
 
             <div className="rounded-lg border bg-white p-4 space-y-3">
@@ -1400,8 +1415,12 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                       if (!date) return;
                       const src = selectedUploadedSupervision?.supervision ?? selectedSavedSupervision;
                       if (!src) return;
+                      const needle = department.trim().toLowerCase();
                       const next: Record<string, Record<string, boolean>> = { ...supervisionAvailability };
-                      for (const dep of src.departments ?? []) for (const f of dep.faculties ?? []) next[f.id] = { ...(next[f.id] ?? {}), [date]: true };
+                      for (const dep of src.departments ?? []) for (const f of dep.faculties ?? []) {
+                        if (needle && (f.department || dep.department || '').trim().toLowerCase() !== needle && (dep.department || '').trim().toLowerCase() !== needle) continue;
+                        next[f.id] = { ...(next[f.id] ?? {}), [date]: true };
+                      }
                       setSupervisionAvailability(next);
                     }}>Mark all</Button>
                     <Button type="button" variant="secondary" size="sm" disabled={!effectiveSupervisionDateLabel} onClick={() => {
@@ -1409,8 +1428,12 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                       if (!date) return;
                       const src = selectedUploadedSupervision?.supervision ?? selectedSavedSupervision;
                       if (!src) return;
+                      const needle = department.trim().toLowerCase();
                       const next: Record<string, Record<string, boolean>> = { ...supervisionAvailability };
-                      for (const dep of src.departments ?? []) for (const f of dep.faculties ?? []) next[f.id] = { ...(next[f.id] ?? {}), [date]: false };
+                      for (const dep of src.departments ?? []) for (const f of dep.faculties ?? []) {
+                        if (needle && (f.department || dep.department || '').trim().toLowerCase() !== needle && (dep.department || '').trim().toLowerCase() !== needle) continue;
+                        next[f.id] = { ...(next[f.id] ?? {}), [date]: false };
+                      }
                       setSupervisionAvailability(next);
                     }}>Clear</Button>
                   </div>
@@ -1426,7 +1449,13 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                     </thead>
                     <tbody>
                       {(selectedUploadedSupervision?.supervision?.departments ?? selectedSavedSupervision?.departments ?? []).flatMap((dep) =>
-                        (dep.faculties ?? []).map((f) => {
+                        (dep.faculties ?? [])
+                          .filter((f) => {
+                            if (!department.trim()) return true;
+                            const needle = department.trim().toLowerCase();
+                            return (f.department || dep.department || '').trim().toLowerCase() === needle || (dep.department || '').trim().toLowerCase() === needle;
+                          })
+                          .map((f) => {
                           const checked = Boolean(supervisionAvailability?.[f.id]?.[effectiveSupervisionDateLabel]);
                           return (
                             <tr key={f.id} className="border-t border-slate-100">

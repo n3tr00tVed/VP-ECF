@@ -286,19 +286,23 @@ export function allocateSupervisors(
   dateLabel: string,
   existingLoad: Record<string, number> = {},
   supervisorsPerRoom = 1,
-  customPerRoom?: Record<string, number>
+  customPerRoom?: Record<string, number>,
+  departmentFilter?: string
 ): SupervisionAssignPlan {
   const clampCount = (value: number) =>
     Math.min(10, Math.max(1, Number.isFinite(value) ? Math.floor(value) : 1));
   const defaultPerRoom = clampCount(supervisorsPerRoom);
   const countForRoom = (roomId: string) =>
     customPerRoom && customPerRoom[roomId] !== undefined ? clampCount(customPerRoom[roomId]) : defaultPerRoom;
+  const deptNeedle = departmentFilter?.trim().toLowerCase();
   const available = dataset.departments
     .flatMap((group, groupIndex) =>
-      group.faculties.map((faculty) => ({
+      group.faculties
+        .filter((faculty) => !deptNeedle || (faculty.department || group.department || '').trim().toLowerCase() === deptNeedle || (group.department || '').trim().toLowerCase() === deptNeedle)
+        .map((faculty) => ({
         facultyId: faculty.id,
         name: faculty.name,
-        department: faculty.department,
+        department: faculty.department || group.department,
         order: groupIndex * 1000 + faculty.srNo,
         load: existingLoad[faculty.id] ?? 0,
         available: Boolean(dataset.availability[faculty.id]?.[dateLabel]),
@@ -307,7 +311,7 @@ export function allocateSupervisors(
     .filter((candidate) => candidate.available);
 
   if (available.length === 0) {
-    throw new Error(`No faculty member is marked available on "${dateLabel}".`);
+    throw new Error(`No faculty member is marked available on "${dateLabel}"${deptNeedle ? ` for department "${departmentFilter}".` : '.'}`);
   }
   if (rooms.length === 0) {
     throw new Error('The selected examination has no rooms to supervise.');
