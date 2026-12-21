@@ -11,7 +11,7 @@ import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
 import type { Timetable, TimetableEntry } from '@/types';
 import { listTimetables, saveTimetable, deleteTimetable, makeEmptyRow } from '@/services/repositories/timetables';
-import { downloadTimetableDocx, downloadTimetableXlsx, downloadCombinedTimetablesDocx } from '@/services/documents/timetableDocument';
+import { downloadTimetableDocx, downloadCombinedTimetablesDocx, downloadTimetablePdf, downloadCombinedTimetablesPdf } from '@/services/documents/timetableDocument';
 import { parseTimetableFile } from '@/services/timetable/import';
 
 const DEPARTMENTS = ['IF', 'CO', 'TE'].map((d) => ({ value: d, label: d }));
@@ -151,9 +151,9 @@ export function TimetablePage() {
     finally { setBusy(false); }
   }
 
-  async function handleDownload(kind: 'xlsx' | 'docx') {
+  async function handleDownload(kind: 'docx' | 'pdf') {
     try {
-      if (kind === 'xlsx') await downloadTimetableXlsx(draft);
+      if (kind === 'pdf') await downloadTimetablePdf(draft);
       else await downloadTimetableDocx(draft);
     } catch (e) { setError(toErrorMessage(e)); }
   }
@@ -221,6 +221,12 @@ export function TimetablePage() {
             }} disabled={busy || (filteredItems.length === 0 && !draft.title)}>
               <Download className="h-4 w-4 mr-2" /> Combined DOCX
             </Button>
+            <Button variant="secondary" onClick={() => {
+              const list = (filteredItems.length ? filteredItems : [draft]).slice().sort((a,b)=>a.department.localeCompare(b.department) || a.semester-b.semester || a.division.localeCompare(b.division));
+              void downloadCombinedTimetablesPdf(list, `${filterDept === 'ALL' ? 'all-departments' : filterDept}-timetables.pdf`);
+            }} disabled={busy || (filteredItems.length === 0 && !draft.title)}>
+              <Download className="h-4 w-4 mr-2" /> Combined PDF
+            </Button>
             <Button variant="secondary" onClick={() => void handleGenerateSet('odd')} disabled={busy}>Odd set</Button>
             <Button variant="secondary" onClick={() => void handleGenerateSet('even')} disabled={busy}>Even set</Button>
             <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
@@ -260,8 +266,8 @@ export function TimetablePage() {
             title="Timetable details"
             description="Set department/semester/division, then fill the table."
             actions={<div className="flex gap-2">
-              <Button variant="secondary" size="sm" onClick={() => void handleDownload('xlsx')}><Download className="h-4 w-4 mr-1" />XLSX</Button>
               <Button variant="secondary" size="sm" onClick={() => void handleDownload('docx')}><Download className="h-4 w-4 mr-1" />DOCX</Button>
+              <Button variant="secondary" size="sm" onClick={() => void handleDownload('pdf')}><Download className="h-4 w-4 mr-1" />PDF</Button>
               {items.some((i) => i.id === draft.id) && <Button variant="danger" size="sm" onClick={() => void handleDelete()} disabled={busy}><Trash2 className="h-4 w-4 mr-1" />Delete</Button>}
             </div>}
           />

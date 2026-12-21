@@ -15,26 +15,6 @@ function downloadBlob(blob: Blob, filename: string): void {
   URL.revokeObjectURL(url);
 }
 
-export async function downloadTimetableXlsx(timetable: Timetable): Promise<void> {
-  const XLSX = await import('xlsx');
-  const header = ['Date', 'Time', 'Course Code', 'Course Name'];
-  const rows = timetable.rows.map((r) => [r.date, r.time, r.courseCode, r.courseName]);
-  const aoa = [
-    [timetable.title || 'TIME TABLE'],
-    [`Department: ${timetable.department || '-'}   Semester: ${timetable.semester || '-'}   Division: ${timetable.division || '-'}`],
-    [timetable.classLabel || ''],
-    [`Term: ${timetable.termType?.toUpperCase() || ''}`],
-    [],
-    header,
-    ...rows,
-  ];
-  const ws = XLSX.utils.aoa_to_sheet(aoa);
-  ws['!cols'] = [{ wch: 14 }, { wch: 14 }, { wch: 16 }, { wch: 40 }];
-  const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Timetable');
-  const out = XLSX.write(wb, { bookType: 'xlsx', type: 'array' });
-  downloadBlob(new Blob([out], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), `${safeName(timetable.title || 'timetable')}.xlsx`);
-}
 
 function buildTimetableBlocks(timetable: Timetable, docx: any) {
   const { Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, BorderStyle } = docx;
@@ -114,4 +94,47 @@ export async function downloadCombinedTimetablesDocx(timetables: Timetable[], fi
   const doc = new Document({ sections: [{ properties: {}, children }] });
   const blob = await Packer.toBlob(doc);
   downloadBlob(blob, safeName(filename.endsWith('.docx') ? filename : `${filename}.docx`));
+}
+
+export async function downloadTimetablePdf(timetable: Timetable): Promise<void> {
+  await downloadCombinedTimetablesPdf([timetable], `${safeName(timetable.title || 'timetable')}.pdf`);
+}
+
+export async function downloadCombinedTimetablesPdf(timetables: Timetable[], filename = 'timetables.pdf'): Promise<void> {
+  if (timetables.length === 0) return;
+  const { jsPDF } = await import('jspdf');
+  const autoTable = (await import('jspdf-autotable')).default as any;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+  const first = timetables[0]!;
+  const term = first.termType === 'even' ? 'Even' : 'Odd';
+  const year = first.academicYear || '2026-27';
+  const title = `Timetable for Class Test-1 (${term} Semester ${year})`;
+  const pageWidth = doc.internal.pageSize.getWidth();
+  let y = 50;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(16);
+  doc.text(title, pageWidth / 2, y, { align: 'center' });
+  y += 28;
+
+  for (const t of timetables) {
+    if (y > 680) { doc.addPage(); y = 50; }
+    doc.setFontSize(12);
+    doc.setFont('helvetica', 'normal');
+    doc.text(t.classLabel || `Class: ${t.department}${t.semester}K - A/B/C/D`, 40, y);
+    y += 8;
+    const body = (t.rows.length ? t.rows : [{ date: '', time: '', courseCode: '', courseName: '' }]).map((r) => [r.date, r.time, r.courseCode, r.courseName]);
+    autoTable(doc, {
+      startY: y,
+      head: [['Date', 'Time', 'Course Code', 'Course Name']],
+      body,
+      theme: 'grid',
+      styles: { fontSize: 10, halign: 'center', cellPadding: 6, lineColor: [0, 0, 0], lineWidth: 0.5 },
+      headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
+      margin: { left: 40, right: 40 },
+    });
+    y = (doc as any).lastAutoTable.finalY + 28;
+  }
+
+  doc.save(safeName(filename.endsWith('.pdf') ? filename : `${filename}.pdf`));
 }
