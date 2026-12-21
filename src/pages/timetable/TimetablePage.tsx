@@ -157,6 +157,32 @@ export function TimetablePage() {
     } catch (e) { setError(toErrorMessage(e)); }
   }
 
+  async function handleGenerateSet(term: 'odd' | 'even') {
+    setBusy(true); setError(null);
+    try {
+      const sems = term === 'odd' ? [1, 3, 5] : [2, 4, 6];
+      const dept = draft.department || 'IF';
+      const year = '2026-27';
+      for (const sem of sems) {
+        const cls = `${dept}${sem}K`;
+        await saveTimetable({
+          title: `Timetable for Class Test-1 (${term === 'odd' ? 'Odd' : 'Even'} Semester ${year})`,
+          department: dept,
+          semester: sem,
+          division: 'A',
+          classLabel: `Class: ${cls} - A/B/C/D`,
+          termType: term,
+          academicYear: year,
+          rows: [makeEmptyRow(), makeEmptyRow(), makeEmptyRow()],
+          createdBy: user?.id,
+        });
+      }
+      notify.success('Timetable set created', `${dept} ${term} semester set created.`);
+      await refresh();
+    } catch (e) { setError(toErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
+
   const classOptions = useMemo(() => {
     const dept = draft.department || 'IF';
     return [1, 2, 3, 4, 5, 6].map((s) => ({ value: `${dept}${s}K`, label: `${dept}${s}K` }));
@@ -173,9 +199,14 @@ export function TimetablePage() {
         actions={
           <div className="flex flex-wrap gap-2">
             <Select label="" value={filterDept} onChange={(e) => setFilterDept(e.target.value)} options={[{value:'ALL',label:'All departments'},{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'EJ',label:'EJ'}]} />
-            <Button variant="secondary" onClick={() => void downloadCombinedTimetablesDocx(filteredItems.length ? filteredItems : [draft], `${filterDept === 'ALL' ? 'all-departments' : filterDept}-timetables.docx`)} disabled={busy || (filteredItems.length === 0 && !draft.title)}>
+            <Button variant="secondary" onClick={() => {
+              const list = (filteredItems.length ? filteredItems : [draft]).slice().sort((a,b)=>a.department.localeCompare(b.department) || a.semester-b.semester || a.division.localeCompare(b.division));
+              void downloadCombinedTimetablesDocx(list, `${filterDept === 'ALL' ? 'all-departments' : filterDept}-timetables.docx`);
+            }} disabled={busy || (filteredItems.length === 0 && !draft.title)}>
               <Download className="h-4 w-4 mr-2" /> Combined DOCX
             </Button>
+            <Button variant="secondary" onClick={() => void handleGenerateSet('odd')} disabled={busy}>Odd set</Button>
+            <Button variant="secondary" onClick={() => void handleGenerateSet('even')} disabled={busy}>Even set</Button>
             <Button variant="secondary" onClick={() => { const n = makeNew(draft.department, draft.semester, draft.division); setSelectedId(''); setDraft(n); }}>
               <Plus className="h-4 w-4 mr-2" /> New timetable
             </Button>
