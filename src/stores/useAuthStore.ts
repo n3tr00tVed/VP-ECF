@@ -10,7 +10,7 @@ import {
   type Permission,
 } from '@/services/security/auth';
 import { logAudit } from '@/services/audit';
-import { clearWorkspaceKey, getWorkspaceKey } from '@/services/workspaceKey';
+import { clearWorkspaceKey } from '@/services/workspaceKey';
 import { getSupabase } from '@/services/supabase';
 import type { Provider } from '@supabase/supabase-js';
 import { useSettingsStore } from '@/stores/useSettingsStore';
@@ -78,8 +78,6 @@ interface AuthState {
    * completes mandatory TOTP enrollment (`completeEnrollment`).
    */
   pendingEnrollmentUserId: string | null;
-  /** Supabase session exists after refresh but workspace key is missing; ask for password. */
-  needsUnlock: boolean;
   loading: boolean;
   error: string | null;
   bootstrap: (force?: boolean) => Promise<void>;
@@ -94,8 +92,6 @@ interface AuthState {
   skipEnrollment: () => Promise<boolean>;
   /** Abandons a pending forced-enrollment login (back to the sign-in form). */
   cancelPendingEnrollment: () => void;
-  /** Unlock after refresh when Supabase session exists but workspace key is missing. */
-  unlockWithPassword: (password: string) => Promise<boolean>;
   logout: () => void;
   refreshUser: (user: User) => void;
   changePassword: (currentPassword: string, newPassword: string) => Promise<void>;
@@ -119,7 +115,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
   pendingUserId: null,
   pendingUsername: null,
   pendingEnrollmentUserId: null,
-  needsUnlock: false,
   loading: false,
   error: null,
 
@@ -133,30 +128,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         void getSupabase()?.auth.signOut({ scope: 'local' });
         clearSessionStarted();
         clearWorkspaceKey();
-      }
-
-      // Restore existing Supabase session after refresh: workspace key is memory-only,
-      // so require password unlock instead of forcing a full sign-in.
-      const supabase = getSupabase();
-      if (supabase && !isSessionExpired()) {
-        try {
-          const { data } = await supabase.auth.getSession();
-          const sessionUserId = data.session?.user?.id;
-          if (sessionUserId && !getWorkspaceKey()) {
-            const existingUser = await getUser(sessionUserId);
-            if (existingUser) {
-              set({ hasAccounts: true, bootstrapped: true, user: existingUser, isAuthenticated: false, needsUnlock: true });
-              void import('@/services/documents/bundledFormats')
-                .then(({ ensureBundledTemplates }) => ensureBundledTemplates())
-                .catch((error) => {
-                  console.error('[bootstrap] Bundled college template seeding failed:', error);
-                });
-              return;
-            }
-          }
-        } catch (error) {
-          console.warn('[bootstrap] Session restore skipped:', error);
-        }
       }
 
       // Optional local-only demo seed (development machines only; absent —
@@ -201,7 +172,7 @@ export const useAuthStore = create<AuthState>((set, get) => ({
           entityId: outcome.user.id,
         });
         markSessionStarted();
-        set({ user: outcome.user, isAuthenticated: true, loading: false, error: null, requires2FA: false, pendingUserId: null, pendingUsername: null, pendingEnrollmentUserId: null, needsUnlock: false });
+        set({ user: outcome.user, isAuthenticated: true, loading: false, error: null, requires2FA: false, pendingUserId: null, pendingUsername: null, pendingEnrollmentUserId: null });
         // Load the user's settings from Supabase (encrypted per-user) into the settings store.
         void useSettingsStore.getState().loadUserSettings(outcome.user.id);
         return true;
@@ -304,7 +275,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         requires2FA: false,
         pendingUserId: null,
         pendingUsername: null,
-        needsUnlock: false,
         loading: false,
       });
       // Load the user's settings from Supabase (encrypted per-user).
@@ -340,7 +310,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         pendingUserId: null,
         pendingUsername: null,
         pendingEnrollmentUserId: null,
-        needsUnlock: false,
         loading: false,
       });
       void useSettingsStore.getState().loadUserSettings(user.id);
@@ -370,7 +339,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
         pendingUserId: null,
         pendingUsername: null,
         pendingEnrollmentUserId: null,
-        needsUnlock: false,
         loading: false,
       });
       void useSettingsStore.getState().loadUserSettings(user.id);
@@ -383,44 +351,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
 
   cancelPendingEnrollment() {
     set({ pendingEnrollmentUserId: null, error: null });
-  },
-
-  async unlockWithPassword(password: string) {
-    const lockedUser = get().user;
-    if (!lockedUser) return false;
-    set({ loading: true, error: null });
-    try {
-      const outcome = await authenticate(lockedUser.username, password);
-      if (outcome.status === 'ok') {
-        markSessionStarted();
-        set({
-          user: outcome.user,
-          isAuthenticated: true,
-          needsUnlock: false,
-          loading: false,
-          error: null,
-          requires2FA: false,
-          pendingUserId: null,
-          pendingUsername: null,
-          pendingEnrollmentUserId: null,
-        });
-        void useSettingsStore.getState().loadUserSettings(outcome.user.id);
-        return true;
-      }
-      if (outcome.status === '2fa_required') {
-        set({ requires2FA: true, pendingUserId: outcome.user.id, pendingUsername: outcome.user.username, needsUnlock: false, loading: false, error: null });
-        return false;
-      }
-      if (outcome.status === 'enrollment_required') {
-        set({ pendingEnrollmentUserId: outcome.user.id, needsUnlock: false, loading: false, error: null });
-        return false;
-      }
-      set({ loading: false, error: outcome.message });
-      return false;
-    } catch (error) {
-      set({ loading: false, error: toErrorMessage(error) });
-      return false;
-    }
   },
 
   logout() {
@@ -440,7 +370,6 @@ export const useAuthStore = create<AuthState>((set, get) => ({
       pendingUserId: null,
       pendingUsername: null,
       pendingEnrollmentUserId: null,
-      needsUnlock: false,
       error: null,
     });
   },

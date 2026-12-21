@@ -148,13 +148,9 @@ export function LoginPage() {
     isAuthenticated,
     requires2FA,
     pendingEnrollmentUserId,
-    needsUnlock,
-    user,
     loading,
     error,
     login,
-    unlockWithPassword,
-    logout,
   } = useAuthStore();
   const institutionName = useSettingsStore(state => state.settings.institutionName);
   const requireAuth = useSettingsStore(state => state.settings.requireAuth);
@@ -182,21 +178,6 @@ export function LoginPage() {
 
   const noAccounts = !hasAccounts;
   const isBusy = loading;
-
-  async function handleUnlock(event: FormEvent) {
-    event.preventDefault();
-    setFormError(null);
-    if (!password) {
-      setFormError('Enter your password to unlock.');
-      return;
-    }
-    const ok = await unlockWithPassword(password);
-    if (ok) {
-      const from = (location.state as { from?: string } | null)?.from;
-      const target = from && from.startsWith('/') && !from.startsWith('//') ? from : '/';
-      navigate(target, { replace: true });
-    }
-  }
 
   async function handleLogin(event: FormEvent) {
     event.preventDefault();
@@ -255,149 +236,93 @@ export function LoginPage() {
             aria-hidden="true"
           />
           <div className="p-6 sm:p-8">
-            {needsUnlock && user ? (
-              <motion.form
-                onSubmit={handleUnlock}
-                variants={formVariants}
-                className="space-y-4"
-                noValidate
+            <motion.form
+              onSubmit={handleLogin}
+              variants={formVariants}
+              className="space-y-4"
+              noValidate
+            >
+              <div>
+                <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary-600">
+                  <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  Secure sign-in
+                </p>
+                <h2
+                  id="login-heading"
+                  className="mt-1.5 text-xl font-semibold tracking-tight text-slate-900"
+                >
+                  Sign in to your workspace
+                </h2>
+                <p className="mt-1 text-sm leading-relaxed text-slate-500">
+                  Enter your credentials to access the examination cell workspace.
+                </p>
+              </div>
+
+              {noAccounts && (
+                <Alert tone="info" title="First-time setup">
+                  No workspace accounts exist yet.{' '}
+                  <Link to="/register" className="font-semibold underline hover:text-primary-900">
+                    Create the first administrator account
+                  </Link>{' '}
+                  to get started.
+                </Alert>
+              )}
+
+              <Input
+                label={supabaseMode ? 'Email' : 'Username'}
+                type={supabaseMode ? 'email' : 'text'}
+                value={username}
+                onChange={e => setUsername(e.target.value)}
+                placeholder={supabaseMode ? 'you@example.com' : 'Enter your username'}
+                required
+                autoComplete={supabaseMode ? 'email' : 'username'}
+                autoFocus
+                disabled={isBusy}
+                leftIcon={<Mail className="h-4 w-4" />}
+                className="py-2.5"
+              />
+
+              <PasswordField
+                label="Password"
+                value={password}
+                onChange={setPassword}
+                placeholder="Enter your password"
+                required
+                hint="Enter your account password."
+                autoComplete="current-password"
+                disabled={isBusy}
+              />
+
+              {error && <Alert tone="error">{error}</Alert>}
+              {formError && <Alert tone="error">{formError}</Alert>}
+
+              <Button
+                type="submit"
+                className="w-full py-2.5 text-sm"
+                icon={<ArrowRight className="h-4 w-4" />}
+                loading={loading}
+                disabled={isBusy}
               >
-                <div>
-                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary-600">
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    Workspace locked
-                  </p>
-                  <h2 id="login-heading" className="mt-1.5 text-xl font-semibold tracking-tight text-slate-900">
-                    Unlock your workspace
-                  </h2>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-500">
-                    Signed in as <span className="font-medium text-slate-700">{user.email || user.username}</span>. Enter your password to restore your encrypted workspace after refresh.
-                  </p>
-                </div>
+                Sign in
+              </Button>
 
-                <PasswordField
-                  label="Password"
-                  value={password}
-                  onChange={setPassword}
-                  placeholder="Enter your password"
-                  required
-                  hint="Your password unlocks the workspace encryption key on this device."
-                  autoComplete="current-password"
-                  autoFocus
-                  disabled={isBusy}
-                />
+            </motion.form>
 
-                {error && <Alert tone="error">{error}</Alert>}
-                {formError && <Alert tone="error">{formError}</Alert>}
-
-                <Button
-                  type="submit"
-                  className="w-full py-2.5 text-sm"
-                  icon={<ArrowRight className="h-4 w-4" />}
-                  loading={loading}
-                  disabled={isBusy}
-                >
-                  Unlock workspace
-                </Button>
-
-                <button
-                  type="button"
-                  className="w-full text-center text-sm font-medium text-slate-500 hover:text-slate-800 hover:underline"
-                  onClick={() => { setPassword(''); logout(); }}
-                  disabled={isBusy}
-                >
-                  Sign in as a different account
-                </button>
-              </motion.form>
-            ) : (
-              <motion.form
-                onSubmit={handleLogin}
-                variants={formVariants}
-                className="space-y-4"
-                noValidate
-              >
-                <div>
-                  <p className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-primary-600">
-                    <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                    Secure sign-in
-                  </p>
-                  <h2
-                    id="login-heading"
-                    className="mt-1.5 text-xl font-semibold tracking-tight text-slate-900"
-                  >
-                    Sign in to your workspace
-                  </h2>
-                  <p className="mt-1 text-sm leading-relaxed text-slate-500">
-                    Enter your credentials to access the examination cell workspace.
-                  </p>
-                </div>
-
-                {noAccounts && (
-                  <Alert tone="info" title="First-time setup">
-                    No workspace accounts exist yet.{' '}
-                    <Link to="/register" className="font-semibold underline hover:text-primary-900">
-                      Create the first administrator account
-                    </Link>{' '}
-                    to get started.
-                  </Alert>
-                )}
-
-                <Input
-                  label={supabaseMode ? 'Email' : 'Username'}
-                  type={supabaseMode ? 'email' : 'text'}
-                  value={username}
-                  onChange={e => setUsername(e.target.value)}
-                  placeholder={supabaseMode ? 'you@example.com' : 'Enter your username'}
-                  required
-                  autoComplete={supabaseMode ? 'email' : 'username'}
-                  autoFocus
-                  disabled={isBusy}
-                  leftIcon={<Mail className="h-4 w-4" />}
-                  className="py-2.5"
-                />
-
-                <PasswordField
-                  label="Password"
-                  value={password}
-                  onChange={setPassword}
-                  placeholder="Enter your password"
-                  required
-                  hint="Enter your account password."
-                  autoComplete="current-password"
-                  disabled={isBusy}
-                />
-
-                {error && <Alert tone="error">{error}</Alert>}
-                {formError && <Alert tone="error">{formError}</Alert>}
-
-                <Button
-                  type="submit"
-                  className="w-full py-2.5 text-sm"
-                  icon={<ArrowRight className="h-4 w-4" />}
-                  loading={loading}
-                  disabled={isBusy}
-                >
-                  Sign in
-                </Button>
-              </motion.form>
-            )}
 
           </div>
         </motion.section>
 
-        {!needsUnlock && (
-          <motion.p
-            className="mt-5 text-center text-sm text-slate-500"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.3, delay: 0.25 }}
-          >
-            Don&rsquo;t have an account?{' '}
-            <Link to="/register" className="font-semibold text-primary-600 hover:underline">
-              Create an account
-            </Link>
-          </motion.p>
-        )}
+        <motion.p
+          className="mt-5 text-center text-sm text-slate-500"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.3, delay: 0.25 }}
+        >
+          Don&rsquo;t have an account?{' '}
+          <Link to="/register" className="font-semibold text-primary-600 hover:underline">
+            Create an account
+          </Link>
+        </motion.p>
 
         <motion.footer
           className="mt-4 flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-center text-xs text-slate-400"
