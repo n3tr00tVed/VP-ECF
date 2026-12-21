@@ -78,6 +78,21 @@
     @apply outline-none ring-2 ring-primary-500 ring-offset-2 ring-offset-white;
   }
 
+  a,
+  button,
+  input,
+  select,
+  textarea,
+  [role='button'] {
+    transition:
+      color 180ms ease,
+      background-color 180ms ease,
+      border-color 180ms ease,
+      box-shadow 220ms ease,
+      transform 180ms ease,
+      opacity 180ms ease;
+  }
+
   @media (prefers-reduced-motion: reduce) {
     html {
       scroll-behavior: auto;
@@ -97,6 +112,14 @@
   /* Balance short marketing headlines without affecting workspace copy. */
   .text-balance {
     text-wrap: balance;
+  }
+
+  .animate-fade-in {
+    animation: ui-fade-in 280ms ease-out both;
+  }
+
+  .animate-rise-in {
+    animation: ui-rise-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
   }
 
   .no-scrollbar {
@@ -147,17 +170,33 @@
 @layer components {
   .app-card {
     @apply rounded-2xl border border-slate-200/80 bg-white/95 shadow-card;
+    transition: box-shadow 240ms ease, transform 240ms ease, border-color 220ms ease, background-color 220ms ease;
+  }
+
+  .app-card:hover {
+    box-shadow: 0 10px 28px -12px rgb(15 23 42 / 0.18), 0 4px 10px -6px rgb(15 23 42 / 0.08);
   }
 
   .app-input {
     @apply block w-full rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-sm text-slate-900 shadow-sm
       placeholder:text-slate-400 focus:border-primary-500 focus:outline-none focus:ring-2 focus:ring-primary-500/20
       disabled:cursor-not-allowed disabled:bg-slate-50 disabled:text-slate-400;
+    transition: border-color 180ms ease, box-shadow 220ms ease, background-color 180ms ease;
   }
 
   .app-label {
     @apply mb-1.5 block text-sm font-medium text-slate-700;
   }
+}
+
+@keyframes ui-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes ui-rise-in {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
 }
 
 @media print {

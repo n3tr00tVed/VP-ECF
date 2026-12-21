@@ -13,9 +13,9 @@ import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { pageTitleFor } from '@/app/pageTitles';
 
 const pageVariants = {
-  initial: { opacity: 0, y: 12 },
-  animate: { opacity: 1, y: 0, transition: { duration: 0.35 } },
-  exit: { opacity: 0, y: -12, transition: { duration: 0.25 } },
+  initial: { opacity: 0, y: 10, filter: 'blur(2px)' },
+  animate: { opacity: 1, y: 0, filter: 'blur(0px)', transition: { duration: 0.32, ease: [0.22, 1, 0.36, 1] as const } },
+  exit: { opacity: 0, y: -8, filter: 'blur(2px)', transition: { duration: 0.2, ease: [0.4, 0, 1, 1] as const } },
 };
 
 const drawerVariants = {
