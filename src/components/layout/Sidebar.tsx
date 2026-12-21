@@ -28,22 +28,22 @@ interface NavItem {
 }
 
 const PRIMARY: NavItem[] = [
-  { to: '/seating', label: 'Seating Chart', icon: <LayoutGrid className="h-4 w-4" /> },
-  { to: '/gate-copy', label: 'Gate Copy', icon: <ShieldCheck className="h-4 w-4" /> },
-  { to: '/door-copy', label: 'Door Copy', icon: <DoorOpen className="h-4 w-4" /> },
-  { to: '/attendance', label: 'Attendance Sheet', icon: <CalendarCheck className="h-4 w-4" /> },
-  { to: '/supervision', label: 'Supervision', icon: <ClipboardList className="h-4 w-4" /> },
+  { to: '/seating', label: 'Seating Chart', icon: <LayoutGrid className="h-5 w-5" /> },
+  { to: '/gate-copy', label: 'Gate Copy', icon: <ShieldCheck className="h-5 w-5" /> },
+  { to: '/door-copy', label: 'Door Copy', icon: <DoorOpen className="h-5 w-5" /> },
+  { to: '/attendance', label: 'Attendance Sheet', icon: <CalendarCheck className="h-5 w-5" /> },
+  { to: '/supervision', label: 'Supervision', icon: <ClipboardList className="h-5 w-5" /> },
 ];
 
 const MANAGEMENT: NavItem[] = [
-  { to: '/examinations', label: 'Examinations', icon: <GraduationCap className="h-4 w-4" /> },
-  { to: '/rooms', label: 'Blocks & Rooms', icon: <LayoutDashboard className="h-4 w-4" /> },
-  { to: '/students', label: 'Students', icon: <Users className="h-4 w-4" /> },
-  { to: '/q-bank', label: 'Q-Bank', icon: <FileQuestion className="h-4 w-4" /> },
-  { to: '/documents', label: 'Documents', icon: <FileStack className="h-4 w-4" /> },
-  { to: '/templates', label: 'Templates', icon: <LayoutTemplate className="h-4 w-4" /> },
-  { to: '/timetable', label: 'Timetable', icon: <CalendarDays className="h-4 w-4" /> },
-  { to: '/settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
+  { to: '/examinations', label: 'Examinations', icon: <GraduationCap className="h-5 w-5" /> },
+  { to: '/rooms', label: 'Blocks & Rooms', icon: <LayoutDashboard className="h-5 w-5" /> },
+  { to: '/students', label: 'Students', icon: <Users className="h-5 w-5" /> },
+  { to: '/q-bank', label: 'Q-Bank', icon: <FileQuestion className="h-5 w-5" /> },
+  { to: '/documents', label: 'Documents', icon: <FileStack className="h-5 w-5" /> },
+  { to: '/templates', label: 'Templates', icon: <LayoutTemplate className="h-5 w-5" /> },
+  { to: '/timetable', label: 'Timetable', icon: <CalendarDays className="h-5 w-5" /> },
+  { to: '/settings', label: 'Settings', icon: <Settings className="h-5 w-5" /> },
 ];
 
 function NavItemLink({
@@ -69,10 +69,10 @@ function NavItemLink({
              * when the rail collapses; the rail width itself is animated by
              * framer-motion (see Sidebar), never by CSS.
              */
-            'flex items-center rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-[320ms]',
+            'flex items-center rounded-xl px-3.5 py-3 text-[15px] font-semibold transition-all duration-[320ms]',
             isActive
-              ? 'bg-primary-50 text-primary-800 ring-1 ring-inset ring-primary-200/70'
-              : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900',
+              ? 'bg-primary-100 text-primary-900 ring-1 ring-inset ring-primary-300/80 shadow-sm'
+              : 'text-slate-700 hover:bg-slate-100 hover:text-slate-950',
             collapsed && 'justify-center px-2'
           )
         }
@@ -122,7 +122,7 @@ function NavGroup({
              * gap, so the paddings animate together with it (overflow hidden
              * keeps the text clipped mid-flight).
              */
-            className="overflow-hidden px-3 text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400"
+            className="overflow-hidden px-3 text-xs font-bold uppercase tracking-[0.16em] text-slate-500"
             initial={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
             animate={{ opacity: 1, height: 'auto', paddingTop: 16, paddingBottom: 4 }}
             exit={{ opacity: 0, height: 0, paddingTop: 0, paddingBottom: 0 }}
@@ -171,7 +171,7 @@ export function Sidebar({
       aria-label="Main navigation"
       className="app-sidebar flex h-full shrink-0 flex-col overflow-hidden border-r border-slate-200/80 shadow-sm"
       initial={false}
-      animate={{ width: forceExpanded ? '100%' : collapsed ? '4rem' : '15rem' }}
+      animate={{ width: forceExpanded ? '100%' : collapsed ? '4.5rem' : '16.5rem' }}
       /*
        * One owner for the width animation — a tween on the iOS-drawer curve
        * (a crisp start, a gentle stop). Framer drives the rail; the CSS
@@ -180,7 +180,7 @@ export function Sidebar({
       transition={{ duration: 0.32, ease: [0.32, 0.72, 0, 1] }}
     >
       {/* Logo-only rail. Clicking it always returns to the dashboard. */}
-      <div className="flex h-20 w-full shrink-0 items-center justify-center border-b border-slate-200/80 px-2">
+      <div className="flex h-24 w-full shrink-0 items-center justify-center border-b border-slate-200/80 px-2 bg-gradient-to-b from-white to-slate-50/80">
         <Link
           to="/"
           onClick={onNavigate}
@@ -194,7 +194,7 @@ export function Sidebar({
 
       <div className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
         <NavGroup
-          items={[{ to: '/', label: 'Dashboard', icon: <LayoutDashboard className="h-4 w-4" /> }]}
+          items={[{ to: '/', label: 'Dashboard', icon: <LayoutDashboard className="h-5 w-5" /> }]}
           collapsed={collapsed}
           onNavigate={onNavigate}
         />
@@ -214,12 +214,12 @@ export function Sidebar({
           title={collapsed ? 'Sign out' : undefined}
           aria-label="Sign out"
           className={cn(
-            'flex w-full items-center rounded-xl px-3 py-2.5 text-sm font-medium text-slate-600 transition-all duration-200 hover:bg-red-50 hover:text-red-700',
+            'flex w-full items-center rounded-xl px-3.5 py-3 text-[15px] font-semibold text-slate-700 transition-all duration-200 hover:bg-red-50 hover:text-red-700',
             collapsed && 'justify-center px-2'
           )}
         >
-          <LogOut className="h-4 w-4 shrink-0" aria-hidden="true" />
-          {!collapsed && <span className="ml-2">Sign out</span>}
+          <LogOut className="h-5 w-5 shrink-0" aria-hidden="true" />
+          {!collapsed && <span className="ml-3">Sign out</span>}
         </button>
       </div>
     </motion.nav>
