@@ -27,6 +27,7 @@ export const STORES = {
   TEMPLATES: 'templates',
   SETTINGS: 'settings',
   AUDIT_LOGS: 'auditLogs',
+  TIMETABLES: 'timetables',
 } as const;
 
 export type StoreName = (typeof STORES)[keyof typeof STORES];
@@ -175,6 +176,16 @@ export const storeSchemas: StoreSchema[] = [
       { name: 'entityType', keyPath: 'entityType', unique: false },
       { name: 'entityId', keyPath: 'entityId', unique: false },
       { name: 'timestamp', keyPath: 'timestamp', unique: false },
+    ],
+  },
+  {
+    name: STORES.TIMETABLES,
+    keyPath: 'id',
+    indexes: [
+      { name: 'department', keyPath: 'department', unique: false },
+      { name: 'semester', keyPath: 'semester', unique: false },
+      { name: 'division', keyPath: 'division', unique: false },
+      { name: 'updatedAt', keyPath: 'updatedAt', unique: false },
     ],
   },
 ];

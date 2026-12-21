@@ -32,6 +32,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { notify } from '@/stores/useUIStore';
 import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
+import { saveTimetable } from '@/services/repositories/timetables';
 import type {
   DocumentTemplate,
   Room,
@@ -41,7 +42,7 @@ import type {
 import { FIXED_MAX_BENCHES, FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
 import { DEPARTMENT_OPTIONS, DIVISION_OPTIONS } from '@/utils/departments';
 
-type Step = 'upload' | 'sheets' | 'formats' | 'supervision' | 'rooms' | 'exam' | 'review';
+type Step = 'upload' | 'sheets' | 'formats' | 'rooms' | 'timetable' | 'supervision' | 'exam' | 'review';
 
 interface RoomChoice {
   key: string;
@@ -154,6 +155,14 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   const [session, setSession] = useState<'morning' | 'afternoon'>('morning');
   const [department, setDepartment] = useState('');
   const [division, setDivision] = useState('');
+
+  // Timetable step
+  const [ttDepartment, setTtDepartment] = useState<'IF'|'CO'|'EJ'>('IF');
+  const [ttSemester, setTtSemester] = useState<number>(1);
+  const [ttDivision, setTtDivision] = useState<'A'|'B'|'C'|'D'>('A');
+  const [ttClassLabel, setTtClassLabel] = useState('Class: IF1K - A/B/C/D');
+  const [ttTitle, setTtTitle] = useState('Timetable IF1K A');
+  const [ttRows, setTtRows] = useState([{ id: newId(), date: '', time: '', courseCode: '', courseName: '' }]);
 
   // Supervision step
   const [supervisionDatasetId, setSupervisionDatasetId] = useState('');
@@ -1075,11 +1084,30 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         }
       }
 
+      // Save timetable (step 5) into Timetable module.
+      let savedTimetableTitle: string | null = null;
+      try {
+        const tt = await saveTimetable({
+          title: ttTitle || `Timetable ${ttDepartment}${ttSemester}K ${ttDivision}`,
+          department: ttDepartment,
+          semester: ttSemester,
+          division: ttDivision,
+          classLabel: ttClassLabel || `Class: ${ttDepartment}${ttSemester}K - A/B/C/D`,
+          termType: ttSemester % 2 === 0 ? 'even' : 'odd',
+          rows: ttRows.map((r) => ({ id: r.id || newId(), date: r.date, time: r.time, courseCode: r.courseCode, courseName: r.courseName })),
+          createdBy: authUserId,
+        });
+        savedTimetableTitle = tt.title;
+      } catch (caught) {
+        warnings.push(`Timetable was not saved: ${toErrorMessage(caught)}`);
+      }
+
       await loadExams();
       selectExam(exam.id);
       const summary = [
         `Students: ${finalStudentCount} saved`,
         `Rooms: ${rooms.length} saved`,
+        `Timetable: ${savedTimetableTitle ? 'saved' : 'not saved'}`,
         `Exams: 1 saved`,
         `Seating: ${arrangement ? 'saved' : 'not generated'}`,
         `Supervision: ${importedSupervisionDatasets.length} dataset(s)${supervisionDatasetId ? ' + allocation saved' : ' saved'}`,
@@ -1109,12 +1137,13 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
           <span>Upload student lists, seating charts and supervision charts together. Each file is detected and saved to its module, rooms/exam are created, and generated documents are saved in Documents.</span>
         </div>
 
-        <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4 lg:grid-cols-7">
+        <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4 lg:grid-cols-8">
           {([
             ['upload','Upload'],
             ['sheets','Sheets'],
             ['formats','Formats'],
             ['rooms','Rooms'],
+            ['timetable','Time Table'],
             ['supervision','Supervisors'],
             ['exam','Exam'],
             ['review','Review'],
@@ -1260,6 +1289,77 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 </ul>
               </div>
             )}
+          </div>
+        )}
+
+        {step === 'timetable' && (
+          <div className="space-y-4">
+            <div>
+              <h3 className="text-base font-semibold text-slate-900">Time Table</h3>
+              <p className="text-sm text-slate-500">Create a department timetable (saved to Timetable module). Even semesters: 2/4/6, Odd: 1/3/5.</p>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Select label="Department" value={ttDepartment} onChange={(e) => {
+                const dep = e.target.value as 'IF'|'CO'|'EJ';
+                setTtDepartment(dep);
+                const cls = `${dep}${ttSemester}K`;
+                setTtClassLabel(`Class: ${cls} - A/B/C/D`);
+                setTtTitle(`Timetable ${cls} ${ttDivision}`);
+              }} options={[{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'EJ',label:'EJ'}]} />
+              <Select label="Semester" value={String(ttSemester)} onChange={(e) => {
+                const sem = Number(e.target.value);
+                setTtSemester(sem);
+                const cls = `${ttDepartment}${sem}K`;
+                setTtClassLabel(`Class: ${cls} - A/B/C/D`);
+                setTtTitle(`Timetable ${cls} ${ttDivision}`);
+              }} options={[1,2,3,4,5,6].map((s)=>({value:String(s),label:`Sem ${s} (${s%2===0?'Even':'Odd'})`}))} />
+              <Select label="Division" value={ttDivision} onChange={(e) => {
+                const div = e.target.value as 'A'|'B'|'C'|'D';
+                setTtDivision(div);
+                setTtTitle(`Timetable ${ttDepartment}${ttSemester}K ${div}`);
+              }} options={[{value:'A',label:'A'},{value:'B',label:'B'},{value:'C',label:'C'},{value:'D',label:'D'}]} />
+              <Select label="Class" value={`${ttDepartment}${ttSemester}K`} onChange={(e) => {
+                const sem = Number(e.target.value.replace(/\D/g,'')) || ttSemester;
+                setTtSemester(sem);
+                setTtClassLabel(`Class: ${ttDepartment}${sem}K - A/B/C/D`);
+                setTtTitle(`Timetable ${ttDepartment}${sem}K ${ttDivision}`);
+              }} options={[1,2,3,4,5,6].map((s)=>({value:`${ttDepartment}${s}K`,label:`${ttDepartment}${s}K`}))} />
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input label="Title" value={ttTitle} onChange={(e) => setTtTitle(e.target.value)} />
+              <Input label="Class label" value={ttClassLabel} onChange={(e) => setTtClassLabel(e.target.value)} />
+            </div>
+            <div className="text-sm">
+              <span className={`rounded-full px-3 py-1 font-medium ${ttSemester % 2 === 0 ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                {ttSemester % 2 === 0 ? 'EVEN' : 'ODD'} SEMESTER
+              </span>
+              <span className="ml-2 text-slate-500">{ttClassLabel}</span>
+            </div>
+            <div className="overflow-auto rounded-lg border border-slate-200">
+              <table className="min-w-full text-sm">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Date</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Time</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Course Code</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Course Name</th>
+                    <th className="px-2 py-2 w-12"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ttRows.map((row) => (
+                    <tr key={row.id} className="border-t border-slate-100">
+                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.date} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,date:e.target.value}:r))} placeholder="DD/MM/YYYY" /></td>
+                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.time} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,time:e.target.value}:r))} placeholder="10:00 - 1:00" /></td>
+                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseCode} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,courseCode:e.target.value}:r))} placeholder="Code" /></td>
+                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseName} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,courseName:e.target.value}:r))} placeholder="Course name" /></td>
+                      <td className="px-2 py-1.5 text-right"><button type="button" className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => setTtRows((prev)=>prev.filter((r)=>r.id!==row.id))}>×</button></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <Button variant="secondary" onClick={() => setTtRows((prev)=>[...prev,{id:newId(),date:'',time:'',courseCode:'',courseName:''}])}>Add row</Button>
           </div>
         )}
 
@@ -1705,6 +1805,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 <li>• Seating chart uploads: <b>{seatingUploads.length > 0 ? `${seatingUploads.length} file(s), ${allSeatingRows.length} row(s)` : 'generated from students'}</b></li>
                 <li>• Supervision uploads: <b>{supervisionUploads.length > 0 ? `${supervisionUploads.length} file(s)` : 'none'}</b>{supervisionDatasetId ? <> · dataset <b>{selectedUploadedSupervision?.file.name ?? selectedSavedSupervision?.title ?? supervisionDatasetId}</b> · date <b>{effectiveSupervisionDateLabel || 'N/A'}</b> · <b>{supervisorsMode === 'custom' ? 'custom per room' : `${supervisorsPerRoom}/room`}</b> · <b>{supervisionAllocationMode}</b></> : ' · no allocation selected'}</li>
                 <li>• Rooms: <b>{selectedRoomCount} selected room(s)</b></li>
+                <li>• Timetable: <b>{ttDepartment}{ttSemester}K</b> Div <b>{ttDivision}</b> ({ttSemester % 2 === 0 ? 'Even' : 'Odd'}) · <b>{ttRows.filter(r=>r.date||r.time||r.courseCode||r.courseName).length}</b> row(s)</li>
                 <li>• Exam: <b>{examName}</b> on <b>{examDate}</b> ({session})</li>
                 <li>• Output: seating + gate copy + door copy + attendance + supervision (saved in Documents & auto-downloaded)</li>
                 <li>• Uploaded data files will be saved in their modules and mirrored in Templates</li>
@@ -1723,7 +1824,8 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                 onClick={() => setStep(
                   step === 'review' ? 'exam' :
                   step === 'exam' ? 'supervision' :
-                  step === 'supervision' ? 'rooms' :
+                  step === 'supervision' ? 'timetable' :
+                  step === 'timetable' ? 'rooms' :
                   step === 'rooms' ? 'formats' :
                   step === 'formats' ? 'sheets' :
                   'upload'
@@ -1739,7 +1841,8 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                   step === 'upload' ? 'sheets' :
                   step === 'sheets' ? 'formats' :
                   step === 'formats' ? 'rooms' :
-                  step === 'rooms' ? 'supervision' :
+                  step === 'rooms' ? 'timetable' :
+                  step === 'timetable' ? 'supervision' :
                   step === 'supervision' ? 'exam' :
                   'review'
                 )}

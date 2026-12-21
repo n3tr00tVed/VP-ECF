@@ -18,6 +18,7 @@ const EXACT_TITLES: Record<string, string> = {
   '/attendance': 'Attendance sheet',
   '/documents': 'Documents',
   '/templates': 'Templates',
+  '/timetable': 'Timetable',
   '/settings': 'Settings',
 };
 

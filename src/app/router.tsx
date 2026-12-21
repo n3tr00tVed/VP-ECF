@@ -69,6 +69,9 @@ const DocumentsPage = lazy(() =>
 const TemplatesPage = lazy(() =>
   import('@/pages/templates/TemplatesPage').then(module => ({ default: module.TemplatesPage }))
 );
+const TimetablePage = lazy(() =>
+  import('@/pages/timetable/TimetablePage').then(module => ({ default: module.TimetablePage }))
+);
 const SettingsPage = lazy(() =>
   import('@/pages/settings/SettingsPage').then(module => ({ default: module.SettingsPage }))
 );
@@ -184,6 +187,14 @@ export const router = createBrowserRouter(
           element: (
             <RequirePermission permission="templates.manage">
               <TemplatesPage />
+            </RequirePermission>
+          ),
+        },
+        {
+          path: 'timetable',
+          element: (
+            <RequirePermission permission="exams.manage">
+              <TimetablePage />
             </RequirePermission>
           ),
         },

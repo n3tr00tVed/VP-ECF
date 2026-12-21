@@ -1,0 +1,239 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Plus, Trash2, Download, Save } from 'lucide-react';
+import { PageHeader } from '@/components/layout/PageHeader';
+import { Card, CardBody, CardHeader } from '@/components/ui/Card';
+import { Button } from '@/components/ui/Button';
+import { Input, Select } from '@/components/ui/Input';
+import { Alert, EmptyState } from '@/components/ui/Feedback';
+import { useAuthStore } from '@/stores/useAuthStore';
+import { notify } from '@/stores/useUIStore';
+import { toErrorMessage } from '@/utils/errors';
+import { newId } from '@/utils/id';
+import type { Timetable, TimetableEntry } from '@/types';
+import { listTimetables, saveTimetable, deleteTimetable, makeEmptyRow } from '@/services/repositories/timetables';
+import { downloadTimetableDocx, downloadTimetableXlsx } from '@/services/documents/timetableDocument';
+
+const DEPARTMENTS = ['IF', 'CO', 'EJ'].map((d) => ({ value: d, label: d }));
+const DIVISIONS = ['A', 'B', 'C', 'D'].map((d) => ({ value: d, label: d }));
+const SEMESTERS = [1, 2, 3, 4, 5, 6].map((s) => ({ value: String(s), label: `Semester ${s}` }));
+
+function termTypeForSemester(semester: number): 'odd' | 'even' {
+  return semester % 2 === 0 ? 'even' : 'odd';
+}
+
+function makeNew(dept = 'IF', semester = 1, division = 'A'): Timetable {
+  const now = new Date().toISOString();
+  const cls = `${dept}${semester}K`;
+  return {
+    id: newId(),
+    title: `Timetable ${cls} ${division}`,
+    department: dept,
+    semester,
+    division,
+    classLabel: `Class: ${cls} - A/B/C/D`,
+    termType: termTypeForSemester(semester),
+    rows: [makeEmptyRow(), makeEmptyRow(), makeEmptyRow()],
+    createdAt: now,
+    updatedAt: now,
+  };
+}
+
+export function TimetablePage() {
+  const user = useAuthStore((s) => s.user);
+  const [items, setItems] = useState<Timetable[]>([]);
+  const [selectedId, setSelectedId] = useState<string>('');
+  const [draft, setDraft] = useState<Timetable>(makeNew());
+  const [loading, setLoading] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function refresh(selectId?: string) {
+    setLoading(true);
+    try {
+      const list = await listTimetables();
+      setItems(list);
+      const target = selectId ?? selectedId;
+      if (target && list.some((i) => i.id === target)) {
+        setSelectedId(target);
+        setDraft(list.find((i) => i.id === target)!);
+      } else if (list[0]) {
+        setSelectedId(list[0].id);
+        setDraft(list[0]);
+      }
+    } catch (e) {
+      setError(toErrorMessage(e));
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { void refresh(); }, []);
+
+  function updateDraft(patch: Partial<Timetable>) {
+    setDraft((prev) => {
+      const next = { ...prev, ...patch };
+      if (patch.department !== undefined || patch.semester !== undefined || patch.division !== undefined) {
+        const dept = patch.department ?? prev.department;
+        const sem = patch.semester ?? prev.semester;
+        const div = patch.division ?? prev.division;
+        next.termType = termTypeForSemester(sem);
+        const auto = `Class: ${dept}${sem}K - A/B/C/D`;
+        const prevAuto = `Class: ${prev.department}${prev.semester}K - A/B/C/D`;
+        if (!prev.classLabel || prev.classLabel === prevAuto) next.classLabel = auto;
+        if (!prev.title || prev.title === `Timetable ${prev.department}${prev.semester}K ${prev.division}`) {
+          next.title = `Timetable ${dept}${sem}K ${div}`;
+        }
+      }
+      return next;
+    });
+  }
+
+  function updateRow(id: string, patch: Partial<TimetableEntry>) {
+    setDraft((prev) => ({ ...prev, rows: prev.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
+  }
+
+  async function handleSave() {
+    setBusy(true); setError(null);
+    try {
+      const saved = await saveTimetable({ ...draft, createdBy: user?.id });
+      notify.success('Timetable saved', `${saved.title} saved.`);
+      await refresh(saved.id);
+    } catch (e) { setError(toErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
+
+  async function handleDelete() {
+    if (!draft.id) return;
+    setBusy(true); setError(null);
+    try {
+      await deleteTimetable(draft.id);
+      notify.success('Timetable deleted');
+      const remaining = items.filter((i) => i.id !== draft.id);
+      setItems(remaining);
+      if (remaining[0]) { setSelectedId(remaining[0].id); setDraft(remaining[0]); }
+      else { const n = makeNew(); setSelectedId(''); setDraft(n); }
+    } catch (e) { setError(toErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
+
+  async function handleDownload(kind: 'xlsx' | 'docx') {
+    try {
+      if (kind === 'xlsx') await downloadTimetableXlsx(draft);
+      else await downloadTimetableDocx(draft);
+    } catch (e) { setError(toErrorMessage(e)); }
+  }
+
+  const classOptions = useMemo(() => {
+    const dept = draft.department || 'IF';
+    return [1, 2, 3, 4, 5, 6].map((s) => ({ value: `${dept}${s}K`, label: `${dept}${s}K` }));
+  }, [draft.department]);
+
+  const selectedClass = `${draft.department}${draft.semester}K`;
+
+  return (
+    <div className="space-y-6">
+      <PageHeader
+        title="Timetable"
+        description="Create and download department timetables by semester and division."
+        actions={
+          <div className="flex gap-2">
+            <Button variant="secondary" onClick={() => { const n = makeNew(draft.department, draft.semester, draft.division); setSelectedId(''); setDraft(n); }}>
+              <Plus className="h-4 w-4 mr-2" /> New timetable
+            </Button>
+            <Button onClick={() => void handleSave()} disabled={busy}><Save className="h-4 w-4 mr-2" />Save</Button>
+          </div>
+        }
+      />
+
+      {error && <Alert tone="error" title="Timetable error">{error}</Alert>}
+
+      <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
+        <Card>
+          <CardHeader title="Saved timetables" description={loading ? 'Loading...' : `${items.length} timetable(s)`} />
+          <CardBody className="space-y-2">
+            {items.length === 0 ? <EmptyState title="No timetables yet" description="Create a timetable for a department, semester and division." /> : (
+              <div className="space-y-2 max-h-[60vh] overflow-auto">
+                {items.map((t) => (
+                  <button key={t.id} type="button" onClick={() => { setSelectedId(t.id); setDraft(t); }}
+                    className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${selectedId === t.id ? 'border-primary-300 bg-primary-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
+                    <div className="font-medium text-slate-900">{t.title}</div>
+                    <div className="text-xs text-slate-500">{t.department} · Sem {t.semester} · Div {t.division} · {t.termType}</div>
+                  </button>
+                ))}
+              </div>
+            )}
+          </CardBody>
+        </Card>
+
+        <Card>
+          <CardHeader
+            title="Timetable details"
+            description="Set department/semester/division, then fill the table."
+            actions={<div className="flex gap-2">
+              <Button variant="secondary" size="sm" onClick={() => void handleDownload('xlsx')}><Download className="h-4 w-4 mr-1" />XLSX</Button>
+              <Button variant="secondary" size="sm" onClick={() => void handleDownload('docx')}><Download className="h-4 w-4 mr-1" />DOCX</Button>
+              {items.some((i) => i.id === draft.id) && <Button variant="danger" size="sm" onClick={() => void handleDelete()} disabled={busy}><Trash2 className="h-4 w-4 mr-1" />Delete</Button>}
+            </div>}
+          />
+          <CardBody className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+              <Select label="Department" value={draft.department} onChange={(e) => updateDraft({ department: e.target.value })} options={DEPARTMENTS} />
+              <Select label="Semester" value={String(draft.semester)} onChange={(e) => updateDraft({ semester: Number(e.target.value) })} options={SEMESTERS} />
+              <Select label="Division" value={draft.division} onChange={(e) => updateDraft({ division: e.target.value })} options={DIVISIONS} />
+              <Select label="Class" value={selectedClass} onChange={(e) => {
+                const v = e.target.value;
+                const sem = Number(v.replace(/\D/g, '')) || draft.semester;
+                updateDraft({ semester: sem, classLabel: `Class: ${v} - A/B/C/D`, title: `Timetable ${v} ${draft.division}` });
+              }} options={classOptions} />
+            </div>
+
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Input label="Title" value={draft.title} onChange={(e) => updateDraft({ title: e.target.value })} />
+              <Input label="Class label (shown on timetable)" value={draft.classLabel} onChange={(e) => updateDraft({ classLabel: e.target.value })} />
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3 text-sm">
+              <span className={`rounded-full px-3 py-1 font-medium ${draft.termType === 'even' ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'}`}>
+                {draft.termType.toUpperCase()} SEMESTER
+              </span>
+              <span className="text-slate-500">Class: {draft.department}{draft.semester}K · Division {draft.division} · ({draft.termType === 'even' ? 'Even' : 'Odd'})</span>
+            </div>
+
+            <div className="overflow-auto rounded-lg border border-slate-200">
+              <table className="min-w-full text-sm">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Date</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Time</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Course Code</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Course Name</th>
+                    <th className="px-3 py-2 w-16"></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {draft.rows.map((row) => (
+                    <tr key={row.id} className="border-t border-slate-100">
+                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.date} onChange={(e) => updateRow(row.id, { date: e.target.value })} placeholder="DD/MM/YYYY" /></td>
+                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.time} onChange={(e) => updateRow(row.id, { time: e.target.value })} placeholder="10:00 - 1:00" /></td>
+                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseCode} onChange={(e) => updateRow(row.id, { courseCode: e.target.value })} placeholder="Code" /></td>
+                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseName} onChange={(e) => updateRow(row.id, { courseName: e.target.value })} placeholder="Course name" /></td>
+                      <td className="px-2 py-1.5 text-right">
+                        <button type="button" className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => setDraft((p) => ({ ...p, rows: p.rows.filter((r) => r.id !== row.id) }))}>
+                          <Trash2 className="h-4 w-4" />
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <Button variant="secondary" onClick={() => setDraft((p) => ({ ...p, rows: [...p.rows, makeEmptyRow()] }))}>
+              <Plus className="h-4 w-4 mr-2" /> Add row
+            </Button>
+          </CardBody>
+        </Card>
+      </div>
+    </div>
+  );
+}

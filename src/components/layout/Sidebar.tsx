@@ -2,6 +2,7 @@ import { Link, NavLink, useNavigate } from 'react-router-dom';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   CalendarCheck,
+  CalendarDays,
   ClipboardList,
   DoorOpen,
   FileQuestion,
@@ -41,6 +42,7 @@ const MANAGEMENT: NavItem[] = [
   { to: '/q-bank', label: 'Q-Bank', icon: <FileQuestion className="h-4 w-4" /> },
   { to: '/documents', label: 'Documents', icon: <FileStack className="h-4 w-4" /> },
   { to: '/templates', label: 'Templates', icon: <LayoutTemplate className="h-4 w-4" /> },
+  { to: '/timetable', label: 'Timetable', icon: <CalendarDays className="h-4 w-4" /> },
   { to: '/settings', label: 'Settings', icon: <Settings className="h-4 w-4" /> },
 ];
 

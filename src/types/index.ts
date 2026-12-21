@@ -748,6 +748,33 @@ export interface IndexSchema {
 }
 
 // ============================================================================
+// Timetable
+// ============================================================================
+
+export interface TimetableEntry {
+  id: string;
+  date: string;
+  time: string;
+  courseCode: string;
+  courseName: string;
+}
+
+export interface Timetable {
+  id: string;
+  title: string;
+  department: string;
+  semester: number;
+  division: string;
+  classLabel: string;
+  termType: 'odd' | 'even';
+  academicYear?: string;
+  rows: TimetableEntry[];
+  createdAt: string;
+  updatedAt: string;
+  createdBy?: string;
+}
+
+// ============================================================================
 // UI State
 // ============================================================================
 
