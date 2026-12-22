@@ -2,6 +2,7 @@ import PizZip from 'pizzip';
 import type { FieldMeta, RowContext } from './context';
 import { formatDate } from '@/utils/format';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { getRoomsByIds } from '@/services/repositories/rooms';
 
 type Group = { department: string; date: string; time: string; rows: RowContext[] };
 
@@ -24,23 +25,27 @@ function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
   return [...map.values()];
 }
 
-function summarizeRows(rows: RowContext[]) {
-  const map = new Map<string, { room: string; className: string; rolls: string[]; min: string; max: string }>();
+function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, number>) {
+  const map = new Map<string, { room: string; roomId: string; className: string; rolls: string[]; benches: Set<number>; min: string; max: string }>();
   for (const r of rows) {
     const key = `${r.room}__${r.className}`;
     const roll = r.registerNumber || String(r.seat);
     let g = map.get(key);
-    if (!g) { g = { room: r.room, className: r.className, rolls: [], min: roll, max: roll }; map.set(key, g); }
+    if (!g) { g = { room: r.room, roomId: r.roomId, className: r.className, rolls: [], benches: new Set<number>(), min: roll, max: roll }; map.set(key, g); }
     g.rolls.push(roll);
+    g.benches.add(r.bench);
     if (roll < g.min) g.min = roll;
     if (roll > g.max) g.max = roll;
   }
-  return [...map.values()].map((g) => ({
-    room: g.room,
-    className: g.className,
-    seatRange: g.min === g.max ? g.min : `${g.min} to ${g.max}`,
-    total: g.rolls.length,
-  }));
+  return [...map.values()].map((g) => {
+    const seatsPerBench = seatsPerBenchByRoom[g.roomId] ?? Math.max(1, Math.ceil(g.rolls.length / Math.max(1, g.benches.size)));
+    return {
+      room: g.room,
+      className: g.className,
+      seatRange: g.min === g.max ? g.min : `${g.min} to ${g.max}`,
+      total: g.benches.size * seatsPerBench,
+    };
+  });
 }
 
 async function loadTemplate(): Promise<ArrayBuffer> {
@@ -82,6 +87,10 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const buf = await loadTemplate();
   const zip = new PizZip(buf);
+  const roomIds = [...new Set(rows.map((r) => r.roomId).filter(Boolean))];
+  const rooms = roomIds.length > 0 ? await getRoomsByIds(roomIds) : [];
+  const seatsPerBenchByRoom: Record<string, number> = {};
+  for (const room of rooms) seatsPerBenchByRoom[room.id] = room.seatsPerBench || 1;
   const xml = zip.file('word/document.xml')?.asText();
   if (!xml) throw new Error('Template document.xml not found.');
 
@@ -121,7 +130,7 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
   // helper to create a filled block
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi]!;
-    const summary = summarizeRows(g.rows);
+    const summary = summarizeRows(g.rows, seatsPerBenchByRoom);
     const clones = templateBlock.map((el) => el.cloneNode(true) as Element);
     // fill texts
     for (const el of clones) {
