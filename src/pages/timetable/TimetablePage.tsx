@@ -79,7 +79,6 @@ export function TimetablePage() {
   const user = useAuthStore((s) => s.user);
   const [items, setItems] = useState<Timetable[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
-  const [filterDept, setFilterDept] = useState<string>('ALL');
   const [formatTitle] = useState<string>('Timetable for Class Test-1 (Odd Semester 2026-27)');
   const [draft, setDraft] = useState<Timetable>(makeNew());
   const [loading, setLoading] = useState(false);
@@ -185,7 +184,6 @@ export function TimetablePage() {
   }, [draft.department, draft.classLabel, items]);
 
   const selectedClass = `${draft.department}${draft.semester}K`;
-  const filteredItems = useMemo(() => filterDept === 'ALL' ? items : items.filter((t) => t.department === filterDept), [items, filterDept]);
 
   return (
     <div className="space-y-6">
@@ -194,18 +192,11 @@ export function TimetablePage() {
         description="Upload department timetable formats, edit timetables, and download/print for all departments."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Select label="" value={filterDept} onChange={(e) => setFilterDept(e.target.value)} options={[{value:'ALL',label:'All departments'},{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'TE',label:'TE'}]} />
             <Button variant="secondary" onClick={() => {
-              const list = (filteredItems.length ? filteredItems : [draft]).slice().sort((a,b)=>a.department.localeCompare(b.department) || a.semester-b.semester || a.division.localeCompare(b.division));
-              void downloadCombinedTimetablesDocx(list, `${filterDept === 'ALL' ? 'all-departments' : filterDept}-timetables.docx`);
-            }} disabled={busy || (filteredItems.length === 0 && !draft.title)}>
+              const list = (items.length ? items : [draft]).slice().sort((a,b)=>a.department.localeCompare(b.department) || a.semester-b.semester || a.division.localeCompare(b.division));
+              void downloadCombinedTimetablesDocx(list, 'all-departments-timetables.docx');
+            }} disabled={busy || (items.length === 0 && !draft.title)}>
               <Download className="h-4 w-4 mr-2" /> Combined DOCX
-            </Button>
-            <Button variant="secondary" onClick={() => {
-              const list = (filteredItems.length ? filteredItems : [draft]).slice().sort((a,b)=>a.department.localeCompare(b.department) || a.semester-b.semester || a.division.localeCompare(b.division));
-              void downloadCombinedTimetablesPdf(list, `${filterDept === 'ALL' ? 'all-departments' : filterDept}-timetables.pdf`);
-            }} disabled={busy || (filteredItems.length === 0 && !draft.title)}>
-              <Download className="h-4 w-4 mr-2" /> Combined PDF
             </Button>
             <Button variant="secondary" onClick={() => {
               const list = (items.length ? items : [draft]).slice().sort((a,b)=>a.department.localeCompare(b.department) || a.semester-b.semester);
@@ -225,11 +216,11 @@ export function TimetablePage() {
 
       <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="Saved timetables" description={loading ? 'Loading...' : `${filteredItems.length} timetable(s)`} />
+          <CardHeader title="Saved timetables" description={loading ? 'Loading...' : `${items.length} timetable(s)`} />
           <CardBody className="space-y-2">
-            {filteredItems.length === 0 ? <EmptyState title="No timetables yet" description="Upload or create a timetable for a department and semester." /> : (
+            {items.length === 0 ? <EmptyState title="No timetables yet" description="Upload or create a timetable for a department and semester." /> : (
               <div className="space-y-2 max-h-[60vh] overflow-auto">
-                {filteredItems.map((t) => (
+                {items.map((t) => (
                   <button key={t.id} type="button" onClick={() => { setSelectedId(t.id); setDraft(t); }}
                     className={`w-full rounded-lg border px-3 py-2 text-left text-sm ${selectedId === t.id ? 'border-primary-300 bg-primary-50' : 'border-slate-200 bg-white hover:bg-slate-50'}`}>
                     <div className="font-medium text-slate-900">{t.title}</div>

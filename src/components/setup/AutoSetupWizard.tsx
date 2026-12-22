@@ -1134,36 +1134,31 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
     }
   }
 
-  async function handleTimetableUpload(selected: File[]) {
-    if (selected.length === 0) return;
+  async function handleTimetableUpload(file: File, dept: 'IF' | 'CO' | 'TE') {
+    const name = file.name.toLowerCase();
+    if (!name.endsWith('.docx')) {
+      notify.error('Invalid file', `${file.name}: only Word (.docx) timetable files are allowed.`);
+      return;
+    }
     setBusy(true);
     try {
+      try { await saveUploadedAsTemplate(file, guessTemplateType(file.name), true); } catch { /* template save non-fatal */ }
+      const parsed = await parseTimetableFile(file);
       const imported: Awaited<ReturnType<typeof parseTimetableFile>> = [];
-      const names: string[] = [];
-      for (const f of selected) {
-        const name = f.name.toLowerCase();
-        if (!name.endsWith('.docx') && !name.endsWith('.xlsx') && !name.endsWith('.xls')) {
-          notify.error('Skipped file', `${f.name}: timetable must be .docx/.xlsx`);
-          continue;
-        }
-        try { await saveUploadedAsTemplate(f, guessTemplateType(f.name), true); } catch { /* template save non-fatal */ }
-        const parsed = await parseTimetableFile(f);
-        for (const t of parsed) {
-          const saved = await saveTimetable({ ...t, createdBy: authUserId });
-          imported.push({ ...t, title: saved.title });
-        }
-        names.push(f.name);
+      for (const t of parsed) {
+        const saved = await saveTimetable({ ...t, department: dept, createdBy: authUserId });
+        imported.push({ ...t, department: dept, title: saved.title });
       }
       if (imported.length > 0) {
         setTtImported((prev) => [...prev, ...imported]);
-        setTtUploadedNames((prev) => [...prev, ...names]);
+        setTtUploadedNames((prev) => [...prev, `${dept}: ${file.name}`]);
         const first = imported[0]!;
         setTtTitle(first.title);
-        setTtDepartment((first.department as 'IF'|'CO'|'TE') || 'IF');
+        setTtDepartment(dept);
         setTtSemester(first.semester || 1);
         setTtClassLabel(first.classLabel || ttClassLabel);
         setTtRows((first.rows || []).map((r) => ({ id: r.id || newId(), date: r.date, time: r.time, courseCode: r.courseCode, courseName: r.courseName })));
-        notify.success('Timetable uploaded', `${imported.length} timetable(s) saved to Timetable module and Templates.`);
+        notify.success('Timetable uploaded', `${dept}: ${imported.length} timetable(s) saved to Timetable module and Templates.`);
       }
     } catch (caught) {
       notify.error('Timetable upload failed', toErrorMessage(caught));
@@ -1374,15 +1369,23 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
               <p className="text-sm text-slate-500">Upload department timetable(s) or create one manually. Uploaded timetables are saved to the Timetable module and Templates automatically. Even semesters: 2/4/6, Odd: 1/3/5.</p>
             </div>
             <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
-              <div className="text-sm font-medium text-slate-800">Upload timetable (per department)</div>
-              <input
-                type="file"
-                multiple
-                accept=".docx,.xlsx,.xls"
-                onChange={(e) => { const files = Array.from(e.target.files ?? []); e.currentTarget.value=''; void handleTimetableUpload(files); }}
-                className="block w-full text-sm"
-              />
-              <p className="text-xs text-slate-500">Upload IF/CO/TE timetable Word/Excel files. They will be saved in Templates and imported into the Timetable module.</p>
+              <div>
+                <div className="text-sm font-medium text-slate-800">Upload timetable (per department)</div>
+                <p className="text-xs text-slate-500">Upload each department timetable separately (Word .docx only). Files are saved to Templates and imported into the Timetable module.</p>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                {(['IF','CO','TE'] as const).map((dept) => (
+                  <label key={dept} className="block rounded-lg border border-slate-200 p-3">
+                    <span className="block text-sm font-medium text-slate-700 mb-2">{dept} timetable</span>
+                    <input
+                      type="file"
+                      accept=".docx"
+                      className="block w-full text-xs"
+                      onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value=''; if (f) void handleTimetableUpload(f, dept); }}
+                    />
+                  </label>
+                ))}
+              </div>
               {ttUploadedNames.length > 0 && (
                 <div className="text-xs text-primary-700">Uploaded: {ttUploadedNames.join(', ')} ({ttImported.length} timetable(s) saved)</div>
               )}
