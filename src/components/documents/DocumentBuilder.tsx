@@ -115,7 +115,13 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
   const [examDate, setExamDate] = useState('');
   const [examTimeFrom, setExamTimeFrom] = useState('');
   const [examTimeTo, setExamTimeTo] = useState('');
-  const examTime = examTimeFrom && examTimeTo ? `${examTimeFrom} TO ${examTimeTo}` : (examTimeFrom || examTimeTo || '');
+  const fmtTime = (v: string) => {
+    const m = v.match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return v;
+    let hh = Number(m[1]); const mm = m[2]; const ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12 || 12;
+    return `${hh}:${mm} ${ap}`;
+  };
+  const examTime = examTimeFrom && examTimeTo ? `${fmtTime(examTimeFrom)} TO ${fmtTime(examTimeTo)}` : (examTimeFrom ? fmtTime(examTimeFrom) : examTimeTo ? fmtTime(examTimeTo) : '');
   const [templateId, setTemplateId] = useState('');
   const [format, setFormat] = useState<ProvisionalFormat>('html');
   const [autoDownload, setAutoDownload] = useState(true);
@@ -612,26 +618,8 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
             {(type === 'gate_copy' || type === 'seating_chart') && (
               <>
                 <Input label="Date" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} />
-                <Select
-                  label="From"
-                  placeholder="From"
-                  value={examTimeFrom}
-                  options={[
-                    '08:00 AM','08:30 AM','09:00 AM','09:30 AM','10:00 AM','10:30 AM','11:00 AM','11:30 AM',
-                    '12:00 PM','12:30 PM','01:00 PM','01:30 PM','02:00 PM','02:30 PM','03:00 PM','03:30 PM','04:00 PM','04:30 PM','05:00 PM'
-                  ].map((t) => ({ value: t, label: t }))}
-                  onChange={(e) => setExamTimeFrom(e.target.value)}
-                />
-                <Select
-                  label="To"
-                  placeholder="To"
-                  value={examTimeTo}
-                  options={[
-                    '08:30 AM','09:00 AM','09:30 AM','10:00 AM','10:30 AM','11:00 AM','11:30 AM','12:00 PM',
-                    '12:30 PM','01:00 PM','01:30 PM','02:00 PM','02:30 PM','03:00 PM','03:30 PM','04:00 PM','04:30 PM','05:00 PM','05:30 PM','06:00 PM'
-                  ].map((t) => ({ value: t, label: t }))}
-                  onChange={(e) => setExamTimeTo(e.target.value)}
-                />
+                <Input label="From" type="time" value={examTimeFrom} onChange={(e) => setExamTimeFrom(e.target.value)} />
+                <Input label="To" type="time" value={examTimeTo} onChange={(e) => setExamTimeTo(e.target.value)} />
               </>
             )}
             <Select
