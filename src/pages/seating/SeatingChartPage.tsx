@@ -95,13 +95,6 @@ function changeTypeTone(type: VersionChangeType): Tone {
   }
 }
 
-function parsePositiveInt(value: string): number | undefined {
-  const trimmed = value.trim();
-  if (!trimmed) return undefined;
-  const numeric = Number(trimmed);
-  if (!Number.isFinite(numeric) || numeric <= 0) return undefined;
-  return Math.floor(numeric);
-}
 
 function formatStamp(iso: string): string {
   const time = iso.length >= 16 ? formatTime(iso.slice(11, 16)) : '—';
@@ -195,16 +188,10 @@ export function SeatingChartPage() {
   const students = useMemo(() => studentsState.data ?? [], [studentsState.data]);
   const rooms = useMemo(() => roomsState.data ?? [], [roomsState.data]);
   const latest = arrangementState.data;
-  const availableClasses = useMemo(
-    () => [...new Set(students.map((s) => s.className).filter(Boolean))].sort((a,b)=>a.localeCompare(b)),
-    [students]
-  );
 
   // -------------------------------------------------------------------------
   // Seating controls
   // -------------------------------------------------------------------------
-  const [maxPerRoom, setMaxPerRoom] = useState('');
-  const [maxBenchesByClass, setMaxBenchesByClass] = useState<Record<string, string>>({});
   const [keepClassesTogether, setKeepClassesTogether] = useState(false);
   const [changeNote, setChangeNote] = useState('');
   const [examDate, setExamDate] = useState('');
@@ -213,11 +200,10 @@ export function SeatingChartPage() {
   const strategyConfig = useMemo<SeatingStrategyConfig>(
     () => ({
       strategy: 'sequential',
-      maxPerRoom: parsePositiveInt(maxPerRoom),
       skipEmptySeats: false,
       keepClassesTogether,
     }),
-    [maxPerRoom, keepClassesTogether]
+    [keepClassesTogether]
   );
 
   // -------------------------------------------------------------------------
@@ -248,9 +234,6 @@ export function SeatingChartPage() {
   // Mirror saved controls.
   useEffect(() => {
     if (!latest) return;
-    setMaxPerRoom(
-      latest.strategyConfig.maxPerRoom === undefined ? '' : String(latest.strategyConfig.maxPerRoom)
-    );
     setKeepClassesTogether(Boolean(latest.strategyConfig.keepClassesTogether));
   }, [latest]);
 
@@ -445,33 +428,12 @@ export function SeatingChartPage() {
     const firstUsed = result.usedRooms[0];
     if (firstUsed) setSelectedRoomId(firstUsed.id);
 
-    // Per-class max benches (optional). Less than max is allowed; exceeding max is an error.
-    let benchLimitExceeded = false;
-    const classBenchCounts = new Map<string, Set<string>>();
-    for (const s of result.seaters) {
-      const key = s.className || 'Unknown';
-      const set = classBenchCounts.get(key) ?? new Set<string>();
-      set.add(`${s.roomId}__${s.bench}`);
-      classBenchCounts.set(key, set);
-    }
-    const over: string[] = [];
-    for (const [cls, benches] of classBenchCounts.entries()) {
-      const limit = parsePositiveInt(maxBenchesByClass[cls] ?? '');
-      if (limit !== undefined && benches.size > limit) {
-        over.push(`${cls}: ${benches.size} benches (max ${limit})`);
-      }
-    }
-    if (over.length > 0) {
-      benchLimitExceeded = true;
-      notify.error('Bench limit exceeded', over.join(', '));
-    }
-
     if (result.unassigned.length > 0) {
       notify.warning(
         `${result.unassigned.length} student${result.unassigned.length === 1 ? '' : 's'} could not be seated`,
-        'Add or activate more rooms, or lower the seats-per-room cap.'
+        'Add or activate more rooms, or increase room capacity.'
       );
-    } else if (!benchLimitExceeded) {
+    } else {
       notify.success('Seating generated', description);
     }
   }
@@ -896,7 +858,7 @@ export function SeatingChartPage() {
             <Card className="no-print">
               <CardHeader
                 title="Seating setup"
-                description="Set room limits and grouping, then generate a seating arrangement."
+                description="Configure grouping, then generate a seating arrangement."
                 actions={
                   <Badge tone={locked ? 'warning' : 'neutral'}>
                     {latest
@@ -907,40 +869,6 @@ export function SeatingChartPage() {
               />
               <CardBody className="space-y-4">
                 <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-                  <Input
-                    label="Max seats per room"
-                    type="number"
-                    min={1}
-                    value={maxPerRoom}
-                    disabled={!canManage || locked}
-                    placeholder="No limit"
-                    hint="Caps how many students share one room."
-                    onChange={event => setMaxPerRoom(event.target.value)}
-                  />
-                  <div className="sm:col-span-2 lg:col-span-4">
-                    <div className="rounded-lg border border-slate-200 bg-slate-50 p-3">
-                      <p className="text-sm font-medium text-slate-800">Max benches per class (optional)</p>
-                      <p className="text-xs text-slate-500 mt-1">Set a maximum for each class. Less than max is allowed. If a class exceeds its max, an error is shown.</p>
-                      {availableClasses.length === 0 ? (
-                        <p className="text-xs text-slate-500 mt-2">No classes found in the selected dataset.</p>
-                      ) : (
-                        <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-4">
-                          {availableClasses.map((cls) => (
-                            <Input
-                              key={cls}
-                              label={cls}
-                              type="number"
-                              min={1}
-                              value={maxBenchesByClass[cls] ?? ''}
-                              disabled={!canManage || locked}
-                              placeholder="No limit"
-                              onChange={(event) => setMaxBenchesByClass((prev) => ({ ...prev, [cls]: event.target.value }))}
-                            />
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  </div>
                   <div className="flex flex-col justify-end gap-2 pb-1">
                     <Checkbox
                       label="Keep classes together"
