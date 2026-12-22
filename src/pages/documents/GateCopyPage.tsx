@@ -128,8 +128,13 @@ export function GateCopyPage() {
     <div>
       <PageHeader
         title="Seating Chart / Gate Copy"
-        description="Save multiple gate copy configs (like timetable) and download combined."
-        actions={<Link to="/templates?type=gate_copy"><Button variant="outline" size="sm">Upload Gate Copy format</Button></Link>}
+        description="Save multiple gate copy configs by department and download combined (like Timetable)."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Link to="/templates?type=gate_copy"><Button variant="outline" size="sm">Upload Gate Copy format</Button></Link>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void downloadCombined()}><Download className="h-4 w-4 mr-2" />Download combined (all saved)</Button>
+          </div>
+        }
       />
 
       <div className="grid gap-6 lg:grid-cols-3">
