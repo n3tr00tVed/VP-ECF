@@ -859,7 +859,7 @@ export function SeatingChartPage() {
           students.length
         )} students in the dataset`}
         breadcrumb="Seating"
-        actions={<Link to="/templates"><Button variant="outline" size="sm">Upload format</Button></Link>}
+        actions={<Link to="/templates?type=seating_chart"><Button variant="outline" size="sm">Upload Seating Chart format</Button></Link>}
       />
 
       <Tabs
