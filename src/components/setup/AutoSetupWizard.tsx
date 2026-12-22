@@ -1462,7 +1462,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                           }}>
                             <option value="">Select code</option>
                             {row.courseCode && !courseOptions.some((c)=>c.code===row.courseCode) && <option value={row.courseCode}>{row.courseCode}</option>}
-                            {courseOptions.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+                            {courseOptions.filter((c)=>c.code).map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
                           </select>
                         ) : (
                           <input className="app-input !py-1.5" value={row.courseCode} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,courseCode:e.target.value}:r))} placeholder="Code" />
@@ -1477,7 +1477,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                           }}>
                             <option value="">Select course</option>
                             {row.courseName && !courseOptions.some((c)=>c.name===row.courseName) && <option value={row.courseName}>{row.courseName}</option>}
-                            {courseOptions.map((c) => <option key={c.code+c.name} value={c.name}>{c.name}</option>)}
+                            {courseOptions.map((c) => <option key={(c.code||'nocode')+c.name} value={c.name}>{c.name}</option>)}
                           </select>
                         ) : (
                           <input className="app-input !py-1.5" value={row.courseName} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,courseName:e.target.value}:r))} placeholder="Course name" />

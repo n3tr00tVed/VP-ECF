@@ -328,7 +328,7 @@ export function TimetablePage() {
                           }}>
                             <option value="">Select code</option>
                             {row.courseCode && !courseOptions.some((c) => c.code === row.courseCode) && <option value={row.courseCode}>{row.courseCode}</option>}
-                            {courseOptions.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+                            {courseOptions.filter((c)=>c.code).map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
                           </select>
                         ) : (
                           <input className="app-input !py-1.5" value={row.courseCode} onChange={(e) => updateRow(row.id, { courseCode: e.target.value })} placeholder="Code" />
@@ -339,7 +339,7 @@ export function TimetablePage() {
                           <select className="app-input !py-1.5" value={row.courseName} onChange={(e) => {
                             const name = e.target.value;
                             const match = courseOptions.find((c) => c.name === name);
-                            updateRow(row.id, { courseName: name, courseCode: match?.code ?? row.courseCode });
+                            updateRow(row.id, { courseName: name, courseCode: match ? match.code : row.courseCode });
                           }}>
                             <option value="">Select course</option>
                             {row.courseName && !courseOptions.some((c) => c.name === row.courseName) && <option value={row.courseName}>{row.courseName}</option>}
