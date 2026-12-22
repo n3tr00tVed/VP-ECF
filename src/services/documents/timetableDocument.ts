@@ -1,4 +1,5 @@
 import type { Timetable } from '@/types';
+import { useSettingsStore } from '@/stores/useSettingsStore';
 
 function safeName(name: string): string {
   return name.replace(/[^a-z0-9-_]+/gi, '_').replace(/_+/g, '_').slice(0, 80) || 'timetable';
@@ -209,6 +210,32 @@ export async function downloadTimetablePdf(timetable: Timetable): Promise<void> 
   await downloadCombinedTimetablesPdf([timetable], `${safeName(timetable.title || 'timetable')}.pdf`);
 }
 
+function shortAcademicYear(year: string): string {
+  const m = (year || '').match(/(20\d{2})\s*-\s*(\d{2,4})/);
+  if (!m) return '26-27';
+  const start = m[1]!.slice(-2);
+  const endRaw = m[2]!;
+  const end = endRaw.length === 4 ? endRaw.slice(-2) : endRaw;
+  return `${start}-${end}`;
+}
+
+async function loadLogoDataUrl(): Promise<string | null> {
+  try {
+    const base = (import.meta as any).env?.BASE_URL || '/';
+    const res = await fetch(`${base}timetable-logo.png`);
+    if (!res.ok) return null;
+    const blob = await res.blob();
+    return await new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result));
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
+  } catch {
+    return null;
+  }
+}
+
 export async function downloadCombinedTimetablesPdf(timetables: Timetable[], filename = 'timetables.pdf'): Promise<void> {
   if (timetables.length === 0) return;
   const { jsPDF } = await import('jspdf');
@@ -216,15 +243,30 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
   const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
   const first = timetables[0]!;
   const term = first.termType === 'even' ? 'Even' : 'Odd';
-  const year = first.academicYear || '2026-27';
+  const settings = useSettingsStore.getState().settings;
+  const year = first.academicYear || settings?.defaultAcademicYear || '2026-27';
   const title = `Timetable for Class Test-1 (${term} Semester ${year})`;
   const pageWidth = doc.internal.pageSize.getWidth();
-  let y = 50;
+  const left = 40;
+  const right = 40;
+  const tableWidth = pageWidth - left - right;
+  let y = 40;
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(16);
-  doc.text(title, pageWidth / 2, y, { align: 'center' });
-  y += 28;
+  const logo = await loadLogoDataUrl();
+  // Title table (like template): logo left cell + title right cell
+  const titleRowH = 70;
+  const logoColW = 90;
+  doc.setDrawColor(0);
+  doc.setLineWidth(0.5);
+  doc.rect(left, y, logoColW, titleRowH);
+  doc.rect(left + logoColW, y, tableWidth - logoColW, titleRowH);
+  if (logo) {
+    try { doc.addImage(logo, 'PNG', left + 8, y + 8, 54, 54); } catch { /* ignore */ }
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(14);
+  doc.text(title, left + logoColW + (tableWidth - logoColW) / 2, y + titleRowH / 2 + 5, { align: 'center' });
+  y += titleRowH + 18;
 
   for (const t of timetables) {
     if (y > 680) { doc.addPage(); y = 50; }
@@ -253,6 +295,7 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
 
   const leftX = 40;
 
+  const footerCode = `VP-Exam Cell-TT-CT-W-${shortAcademicYear(year)}`;
   if (dept === 'CO') {
     doc.text('(Exam Cell)Prof. Vijay Patil', leftX, y);
     y += 16;
@@ -262,7 +305,7 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
     y += 16;
     doc.text('(Principal)', leftX, y);
     y += 16;
-    doc.text('VP-Exam Cell-TT-CT-W-26-27', leftX, y);
+    doc.text(footerCode, leftX, y);
   } else if (dept === 'TE' || dept === 'EJ') {
     doc.text('(Exam Cell)Prof. Anjum Mujawar', leftX, y);
     doc.text('Prof. Vijay Patil', leftX + 220, y);
@@ -274,7 +317,7 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
     y += 16;
     doc.text('(Principal)', leftX, y);
     y += 16;
-    doc.text('VP-Exam Cell-TT-CT-W-26-27', leftX, y);
+    doc.text(footerCode, leftX, y);
   } else {
     // IF
     doc.text('(Exam Cell)Prof.  Yogita Khandagale', leftX, y);
@@ -287,7 +330,7 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
     y += 16;
     doc.text('(Principal)', leftX, y);
     y += 16;
-    doc.text('VP-Exam Cell-TT-CT-W-26-27', leftX, y);
+    doc.text(footerCode, leftX, y);
   }
 
   doc.save(safeName(filename.endsWith('.pdf') ? filename : `${filename}.pdf`));
