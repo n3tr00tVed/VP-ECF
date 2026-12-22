@@ -44,10 +44,12 @@ const CO: Record<number, CourseOption[]> = {
   1: [
     { code: '311303', name: 'Communication Skills (English)' },
     { code: '311302', name: 'Basic Mathematics' },
+    { code: '311305', name: 'Basic Science' },
   ],
   2: [
     { code: '312301', name: 'Applied Mathematics' },
     { code: '312303', name: 'Programming in C' },
+    { code: '312302', name: 'Basic Electrical and Electronics Engineering' },
   ],
   3: [
     { code: '313301', name: 'Data Structure Using C' },
@@ -59,6 +61,7 @@ const CO: Record<number, CourseOption[]> = {
     { code: '314317', name: 'Java Programming' },
     { code: '314318', name: 'Data Communication and Computer Network' },
     { code: '314321', name: 'Microprocessor Programming' },
+    { code: '314301', name: 'Environmental Education and Sustainability' },
   ],
   5: [
     { code: '315319', name: 'Operating System' },
@@ -72,12 +75,15 @@ const CO: Record<number, CourseOption[]> = {
     { code: '316315', name: 'Digital Forensic and Hacking Techniques' },
     { code: '316316', name: 'Machine Learning' },
     { code: '316317', name: 'Network and Information Security' },
+    { code: '315301', name: 'Management' },
   ],
 };
 
 const EJ: Record<number, CourseOption[]> = {
   1: [
     { code: '311303', name: 'Communication Skills (English)' },
+    { code: '311302', name: 'Basic Mathematics' },
+    { code: '311305', name: 'Basic Science' },
   ],
   2: [
     { code: '312301', name: 'Applied Mathematics' },
@@ -95,6 +101,7 @@ const EJ: Record<number, CourseOption[]> = {
     { code: '314327', name: 'Consumer Electronic Systems' },
     { code: '314328', name: 'Microcontroller & Applications' },
     { code: '314329', name: 'Analog & Digital Communication' },
+    { code: '314301', name: 'Environmental Education and Sustainability' },
   ],
   5: [
     { code: '315353', name: 'Operating System Using Linux' },
@@ -107,6 +114,10 @@ const EJ: Record<number, CourseOption[]> = {
     { code: '316332', name: 'Optical Network and Satellite Communication' },
     { code: '316338', name: 'Computer Network & Data Communication' },
     { code: '316336', name: 'Wireless & Mobile Communication' },
+    { code: '315301', name: 'Management' },
+    { code: '316335', name: 'Drone Technology' },
+    { code: '316345', name: 'Computer Security and Network Management' },
+    { code: '316374', name: 'Solar Technology and Maintenance' },
   ],
 };
 
