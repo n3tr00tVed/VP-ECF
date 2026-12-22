@@ -1,15 +1,21 @@
 import type { FieldMeta, RowContext } from './context';
 import { formatDate } from '@/utils/format';
 import { institutionDocumentHeading } from '@/utils/institution';
+import { useSettingsStore } from '@/stores/useSettingsStore';
 
 type Group = { department: string; date: string; time: string; rows: RowContext[] };
 
 function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
   const map = new Map<string, Group>();
   const date = formatDate(meta.exam.date);
-  const time = meta.exam.session === 'morning' ? '09:30 AM TO 12:30 PM' : meta.exam.session === 'afternoon' ? '02:00 PM TO 05:00 PM' : (meta.exam.session || '');
+  const session = String(meta.exam.session || '');
+  const time = session === 'morning'
+    ? '09:30 AM TO 12:30 PM'
+    : session === 'afternoon'
+      ? '02:00 PM TO 05:00 PM'
+      : session || '';
   for (const row of rows) {
-    const dept = (meta.exam as any).department || row.className?.replace(/\d.*/, '') || '—';
+    const dept = row.className?.match(/^([A-Za-z]+)/)?.[1]?.toUpperCase() || (meta.exam as any).department || '—';
     const key = `${dept}__${date}__${time}`;
     let g = map.get(key);
     if (!g) { g = { department: dept, date, time, rows: [] }; map.set(key, g); }
@@ -61,13 +67,35 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
   const heading = institutionDocumentHeading(meta.settings);
   const examName = `${(meta.exam.name || 'EXAMINATION').toUpperCase()} (${meta.exam.academicYear || ''})`;
 
+  let logoData: ArrayBuffer | null = null;
+  try {
+    const base = (import.meta as any).env?.BASE_URL || '/';
+    const res = await fetch(`${base}timetable-logo.png`);
+    if (res.ok) logoData = await res.arrayBuffer();
+  } catch {}
+
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi]!;
     if (gi > 0) children.push(new Paragraph({ text: '' }));
-    children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: heading, bold: true, size: 28 })] }));
-    children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '(0568)', size: 22 })] }));
-    children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: examName, bold: true, size: 24 })] }));
-    children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: 'SEATING ARRANGEMENT', bold: true, size: 24 })] }));
+    // Logo + heading block
+    const { ImageRun } = docx as any;
+    const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+    const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+    const logoCellChildren = logoData
+      ? [new Paragraph({ children: [new ImageRun({ data: logoData, transformation: { width: 70, height: 70 } })] })]
+      : [new Paragraph({ text: '' })];
+    children.push(new Table({
+      width: { size: 100, type: WidthType.PERCENTAGE },
+      rows: [new TableRow({ children: [
+        new TableCell({ borders: noBorders, width: { size: 15, type: WidthType.PERCENTAGE }, children: logoCellChildren }),
+        new TableCell({ borders: noBorders, width: { size: 85, type: WidthType.PERCENTAGE }, children: [
+          new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: heading, bold: true, size: 28 })] }),
+          new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '(0568)', size: 22 })] }),
+          new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: examName, bold: true, size: 24 })] }),
+          new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: 'SEATING ARRANGEMENT', bold: true, size: 24 })] }),
+        ] }),
+      ] })],
+    }));
     children.push(new Paragraph({ indent: { left: -426 }, spacing: { after: 0 }, children: [new TextRun({ text: `Department: - ${g.department}`, size: 22 })] }));
     children.push(new Paragraph({ indent: { left: -426 }, spacing: { after: 120 }, children: [new TextRun({ text: `DATE:  ${g.date}                                    TIME: ${g.time}`, size: 22 })] }));
 
@@ -82,6 +110,11 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
     children.push(table);
     children.push(new Paragraph({ text: '' }));
   }
+
+  const settings = useSettingsStore.getState().settings;
+  const ay = (meta.exam.academicYear || (settings as any)?.defaultAcademicYear || '2026-27');
+  const yr = ay.match(/(20\d{2})/)?.[1] || '2026';
+  children.push(new Paragraph({ spacing: { before: 200 }, children: [new TextRun({ text: `VP EXAM CELL CT-1-SA-W- ${yr}`, size: 20 })] }));
 
   const doc = new Document({ sections: [{ properties: {}, children }] });
   return await Packer.toBlob(doc);

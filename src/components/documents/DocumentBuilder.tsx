@@ -112,6 +112,8 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
   const [className, setClassName] = useState('');
   const [minRollNo, setMinRollNo] = useState('');
   const [maxRollNo, setMaxRollNo] = useState('');
+  const [examDate, setExamDate] = useState('');
+  const [examTime, setExamTime] = useState('');
   const [templateId, setTemplateId] = useState('');
   const [format, setFormat] = useState<ProvisionalFormat>('html');
   const [autoDownload, setAutoDownload] = useState(true);
@@ -255,8 +257,11 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
         throw new Error('No rows match the current filters for the latest seating arrangement.');
       }
 
+      const examForDoc = (type === 'gate_copy' || type === 'seating_chart')
+        ? { ...exam, date: examDate || exam.date, session: (examTime || exam.session) as any }
+        : exam;
       const result = await generateDocument({
-        exam,
+        exam: examForDoc as any,
         settings,
         arrangement: latestArrangement,
         type,
@@ -593,6 +598,12 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
                   placeholder="e.g. 199"
                   onChange={(event) => setMaxRollNo(event.target.value)}
                 />
+              </>
+            )}
+            {(type === 'gate_copy' || type === 'seating_chart') && (
+              <>
+                <Input label="Date" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} />
+                <Input label="Time" value={examTime} placeholder="e.g. 09:30 AM TO 12:30 PM" onChange={(e) => setExamTime(e.target.value)} />
               </>
             )}
             <Select
