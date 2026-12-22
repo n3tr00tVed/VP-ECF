@@ -1,5 +1,6 @@
 import PizZip from 'pizzip';
 import type { FieldMeta, RowContext } from './context';
+import { naturalCompare } from './context';
 import { formatDate } from '@/utils/format';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 import { getRoomsByIds } from '@/services/repositories/rooms';
@@ -35,8 +36,8 @@ function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, n
     if (!g) { g = { room: r.room, roomId: r.roomId, className: r.className, rolls: [], benches: new Set<number>(), min: roll, max: roll }; map.set(key, g); }
     g.rolls.push(roll);
     g.benches.add(r.bench);
-    if (roll < g.min) g.min = roll;
-    if (roll > g.max) g.max = roll;
+    if (naturalCompare(roll, g.min) < 0) g.min = roll;
+    if (naturalCompare(roll, g.max) > 0) g.max = roll;
   }
   return [...map.values()].map((g) => {
     const seatsPerBench = seatsPerBenchByRoom[g.roomId] ?? Math.max(1, Math.ceil(g.rolls.length / Math.max(1, g.benches.size)));
