@@ -120,9 +120,12 @@ export function TimetablePage() {
         const dept = patch.department ?? prev.department;
         const sem = patch.semester ?? prev.semester;
         next.termType = termTypeForSemester(sem);
-        const auto = defaultClassLabel(dept, sem);
+        // prefer class label from uploaded/saved timetable for this department+semester (format)
+        const fromFormat = items.find((t) => t.department === dept && t.semester === sem && t.classLabel)?.classLabel;
+        const auto = fromFormat || defaultClassLabel(dept, sem);
         const prevAuto = defaultClassLabel(prev.department, prev.semester);
-        if (!prev.classLabel || prev.classLabel === prevAuto) next.classLabel = auto;
+        const prevFormat = items.find((t) => t.department === prev.department && t.semester === prev.semester && t.classLabel)?.classLabel;
+        if (!prev.classLabel || prev.classLabel === prevAuto || prev.classLabel === prevFormat) next.classLabel = auto;
         const baseTitle = formatTitle || prev.title;
         next.title = applyTermToTitle(baseTitle, next.termType);
       }
@@ -197,6 +200,12 @@ export function TimetablePage() {
               void downloadCombinedTimetablesDocx(list, 'all-departments-timetables.docx');
             }} disabled={busy || (items.length === 0 && !draft.title)}>
               <Download className="h-4 w-4 mr-2" /> Combined DOCX
+            </Button>
+            <Button variant="secondary" onClick={() => {
+              const list = (items.length ? items : [draft]).slice().sort((a,b)=>a.department.localeCompare(b.department) || a.semester-b.semester);
+              void downloadCombinedTimetablesPdf(list, 'all-departments-timetables.pdf');
+            }} disabled={busy || (items.length === 0 && !draft.title)}>
+              <Download className="h-4 w-4 mr-2" /> Combined PDF
             </Button>
             <Button variant="secondary" onClick={() => {
               const list = (items.length ? items : [draft]).slice().sort((a,b)=>a.department.localeCompare(b.department) || a.semester-b.semester);
