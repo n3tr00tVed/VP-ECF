@@ -226,6 +226,8 @@ export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[
     const val = t.textContent || '';
     if (/20\d{2}\s*-\s*20\d{2}/.test(val) || /20\d{2}-\d{2}/.test(val)) {
       t.textContent = val.replace(/20\d{2}\s*-\s*20\d{2}/g, ay).replace(/20\d{2}-\d{2}/g, ay);
+    } else if (/\b20\d{2}\b/.test(val) && /(EXAMINATION|EXAM|WINTER|SUMMER|VP\s*EXAM\s*CELL|W-)/i.test(val)) {
+      t.textContent = val.replace(/\b20\d{2}\b/g, yr);
     }
   }
 
