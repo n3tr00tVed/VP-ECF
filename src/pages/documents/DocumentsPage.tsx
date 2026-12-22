@@ -10,6 +10,7 @@ import { ConfirmDialog, Modal } from '@/components/ui/Modal';
 import { DataTable } from '@/components/ui/Table';
 import { DocumentPreview } from '@/components/documents/DocumentPreview';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Link } from 'react-router-dom';
 import { useAsync } from '@/hooks/useAsync';
 import { useDebouncedValue } from '@/hooks/useUi';
 import { deleteDocument, findDocuments } from '@/services/repositories/documents';
@@ -285,9 +286,14 @@ export function DocumentsPage() {
         title="Documents"
         description="Every generated Seating Chart, Gate Copy, Door Copy and Attendance Sheet, with the seating arrangement version it was produced from."
         actions={
-          <Button variant="outline" size="sm" onClick={reload} disabled={baseState.loading}>
-            Refresh
-          </Button>
+          <div className="flex gap-2">
+            <Link to="/templates">
+              <Button variant="outline" size="sm">Upload format</Button>
+            </Link>
+            <Button variant="outline" size="sm" onClick={reload} disabled={baseState.loading}>
+              Refresh
+            </Button>
+          </div>
         }
       />
 

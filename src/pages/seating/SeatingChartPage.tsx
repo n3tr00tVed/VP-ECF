@@ -25,6 +25,7 @@ import type {
   VersionChangeType,
 } from '@/types';
 import { PageHeader } from '@/components/layout/PageHeader';
+import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Badge } from '@/components/ui/Badge';
@@ -858,6 +859,7 @@ export function SeatingChartPage() {
           students.length
         )} students in the dataset`}
         breadcrumb="Seating"
+        actions={<Link to="/templates"><Button variant="outline" size="sm">Upload format</Button></Link>}
       />
 
       <Tabs
