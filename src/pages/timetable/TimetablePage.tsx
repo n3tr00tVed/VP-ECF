@@ -202,25 +202,29 @@ export function TimetablePage() {
   }, [draft.department, draft.classLabel, items]);
 
 
-  async function handleUploadFormat(file: File) {
+  async function handleUploadFormat(files: File[]) {
+    if (files.length === 0) return;
     setBusy(true); setError(null);
     try {
-      const parsed = await parseTimetableFile(file);
-      if (parsed[0]?.title) {
-        setFormatTitle(parsed[0].title);
-        setDraft((prev) => ({
-          ...prev,
-          title: applyTermToTitle(parsed[0]!.title, termTypeForSemester(prev.semester)),
-          termType: termTypeForSemester(prev.semester),
-        }));
-      }
-      // also import timetables from the format file into module
+      let total = 0;
       let lastId: string | undefined;
-      for (const t of parsed) {
-        const saved = await saveTimetable({ ...t, createdBy: user?.id });
-        lastId = saved.id;
+      for (const file of files) {
+        const parsed = await parseTimetableFile(file);
+        if (parsed[0]?.title) {
+          setFormatTitle(parsed[0].title);
+          setDraft((prev) => ({
+            ...prev,
+            title: applyTermToTitle(parsed[0]!.title, termTypeForSemester(prev.semester)),
+            termType: termTypeForSemester(prev.semester),
+          }));
+        }
+        for (const t of parsed) {
+          const saved = await saveTimetable({ ...t, createdBy: user?.id });
+          lastId = saved.id;
+          total++;
+        }
       }
-      notify.success('Timetable format uploaded', `${parsed.length} timetable(s) imported from ${file.name}.`);
+      notify.success('Timetable format uploaded', `${total} timetable(s) imported from ${files.length} file(s).`);
       await refresh(lastId);
     } catch (e) { setError(toErrorMessage(e)); }
     finally { setBusy(false); }
@@ -255,7 +259,7 @@ export function TimetablePage() {
             </Button>
             <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
               Upload timetable format
-              <input type="file" accept=".docx" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value=''; if (f) void handleUploadFormat(f); }} />
+              <input type="file" accept=".docx" multiple className="hidden" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.currentTarget.value=''; if (files.length) void handleUploadFormat(files); }} />
             </label>
             <Button variant="secondary" onClick={() => { const n = makeNew(draft.department, draft.semester); setSelectedId(''); setDraft(n); }}>
               <Plus className="h-4 w-4 mr-2" /> New timetable
