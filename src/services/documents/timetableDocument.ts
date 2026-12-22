@@ -47,7 +47,8 @@ function fillTemplateXml(xml: string, timetables: Timetable[]): string {
 
   const first = timetables[0];
   const term = first?.termType === 'even' ? 'Even' : 'Odd';
-  const year = first?.academicYear || '2026-27';
+  const settings = useSettingsStore.getState().settings;
+  const year = first?.academicYear || settings?.defaultAcademicYear || '2026-27';
   const desiredTitle = `Timetable for Class Test-1 (${term} Semester ${year})`;
 
   // Update title text wherever it appears
@@ -56,6 +57,9 @@ function fillTemplateXml(xml: string, timetables: Timetable[]): string {
     const val = t.textContent || '';
     if (/Timetable for Class Test/i.test(val) && /Semester/i.test(val)) {
       t.textContent = desiredTitle;
+    }
+    if (/VP-Exam Cell-TT-CT-W-/i.test(val)) {
+      t.textContent = val.replace(/VP-Exam Cell-TT-CT-W-\d{2}-\d{2}/i, `VP-Exam Cell-TT-CT-W-${shortAcademicYear(year)}`);
     }
   }
 
