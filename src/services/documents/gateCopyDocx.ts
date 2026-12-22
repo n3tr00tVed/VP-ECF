@@ -87,10 +87,6 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const buf = await loadTemplate();
   const zip = new PizZip(buf);
-  const roomIds = [...new Set(rows.map((r) => r.roomId).filter(Boolean))];
-  const rooms = roomIds.length > 0 ? await getRoomsByIds(roomIds) : [];
-  const seatsPerBenchByRoom: Record<string, number> = {};
-  for (const room of rooms) seatsPerBenchByRoom[room.id] = room.seatsPerBench || 1;
   const xml = zip.file('word/document.xml')?.asText();
   if (!xml) throw new Error('Template document.xml not found.');
 
@@ -105,59 +101,49 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
   const examName = `${(meta.exam.name || 'WINTER - 2026 EXAMINATION').toUpperCase()}`;
   const examNameWithYear = examName.includes('(') ? examName : `${examName} (${meta.exam.academicYear || ay})`;
 
-  // Find a block pattern: paragraph starting with VIDYALANKAR through following table
-  // We'll identify block starts by paragraph text "VIDYALANKAR POLYTECHNIC"
-  const blockStarts: number[] = [];
-  children.forEach((el, i) => {
-    if (el.localName === 'p' && getText(el, W).trim() === 'VIDYALANKAR POLYTECHNIC') blockStarts.push(i);
-  });
+  const roomIds = [...new Set(rows.map((r) => r.roomId).filter(Boolean))];
+  const rooms = roomIds.length > 0 ? await getRoomsByIds(roomIds) : [];
+  const seatsPerBenchByRoom: Record<string, number> = {};
+  for (const room of rooms) seatsPerBenchByRoom[room.id] = room.seatsPerBench || 1;
 
-  // Build a template block (first block) as elements to clone
-  // A block = from blockStarts[0] up to next blockStart or sectionPr
-  function getBlock(endExclusive: number, start: number) {
-    return children.slice(start, endExclusive);
+  const sectPr = children.find((el) => el.localName === 'sectPr');
+
+  // locate first header (VIDYALANKAR POLYTECHNIC) and first group (Department/Date/table)
+  const headerStart = children.findIndex((el) => el.localName === 'p' && getText(el, W).trim() === 'VIDYALANKAR POLYTECHNIC');
+  const firstDeptIdx = children.findIndex((el) => el.localName === 'p' && /^Department\s*:/i.test(getText(el, W).trim()));
+  const firstTableIdx = children.findIndex((el, i) => i >= firstDeptIdx && el.localName === 'tbl');
+
+  if (headerStart < 0 || firstDeptIdx < 0 || firstTableIdx < 0) {
+    throw new Error('Gate copy template format not recognized.');
   }
 
-  // find end of first block
-  const firstStart = blockStarts[0] ?? 0;
-  const firstEnd = blockStarts[1] ?? children.findIndex((el) => el.localName === 'sectPr');
-  const templateBlock = getBlock(firstEnd === -1 ? children.length : firstEnd, firstStart);
+  // header part: from VIDYALANKAR up to (but not including) first Department line
+  const headerTemplate = children.slice(headerStart, firstDeptIdx).map((el) => el.cloneNode(true) as Element);
+  // group part: from Department line up to and including the first table, plus one following blank paragraph if present
+  let groupEnd = firstTableIdx + 1;
+  if (groupEnd < children.length && children[groupEnd]!.localName === 'p' && !getText(children[groupEnd]!, W).trim()) {
+    groupEnd++;
+  }
+  const groupTemplate = children.slice(firstDeptIdx, groupEnd).map((el) => el.cloneNode(true) as Element);
 
-  // Remove all existing content except sectPr
-  const sectPr = children.find((el) => el.localName === 'sectPr');
+  // clear body
   Array.from(body.childNodes).forEach((n) => body.removeChild(n));
 
-  // helper to create a filled block
-  for (let gi = 0; gi < groups.length; gi++) {
-    const g = groups[gi]!;
-    const summary = summarizeRows(g.rows, seatsPerBenchByRoom);
-    const clones = templateBlock.map((el) => el.cloneNode(true) as Element);
-    // fill texts
-    for (const el of clones) {
+  function fillElements(els: Element[], g: Group, summary: ReturnType<typeof summarizeRows>) {
+    for (const el of els) {
       if (el.localName === 'p') {
         const txt = getText(el, W).trim();
-        if (txt === 'VIDYALANKAR POLYTECHNIC') { /* keep */ }
-        else if (txt === '(0568)') { /* keep */ }
-        else if (/WINTER|EXAMINATION/i.test(txt) && /EXAM/i.test(txt)) {
+        if (/WINTER|EXAMINATION/i.test(txt) && /EXAM/i.test(txt) && txt !== 'SEATING ARRANGEMENT') {
           setParagraphText(el, W, examNameWithYear.toUpperCase());
-        }
-        else if (txt === 'SEATING ARRANGEMENT') { /* keep */ }
-        else if (/^Department\s*:/i.test(txt) && /DATE\s*:/i.test(txt)) {
-          // combined line
+        } else if (/^Department\s*:/i.test(txt) && /DATE\s*:/i.test(txt)) {
           setParagraphText(el, W, `Department: - ${g.department}                    DATE:  ${g.date}                                    TIME: ${g.time}`);
-        }
-        else if (/^Department\s*:/i.test(txt)) {
+        } else if (/^Department\s*:/i.test(txt)) {
           setParagraphText(el, W, `Department: - ${g.department}`);
-        }
-        else if (/^DATE\s*:/i.test(txt)) {
+        } else if (/^DATE\s*:/i.test(txt)) {
           setParagraphText(el, W, `DATE:  ${g.date}                                    TIME: ${g.time}`);
-        }
-        else if (/VP EXAM CELL/i.test(txt)) {
-          setParagraphText(el, W, txt.replace(/W-\s*\d{4}/i, `W- ${yr}`));
         }
       } else if (el.localName === 'tbl') {
         const trs = Array.from(el.getElementsByTagNameNS(W, 'tr'));
-        // detect header row
         let headerCount = 0;
         for (const tr of trs) {
           const t = getText(tr, W).toLowerCase();
@@ -166,7 +152,6 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
         }
         const dataRows = trs.slice(headerCount);
         const needed = Math.max(summary.length, 1);
-        // adjust rows
         const templateRow = dataRows[0] || trs[trs.length - 1];
         while (dataRows.length < needed) {
           const clone = templateRow!.cloneNode(true) as Element;
@@ -188,27 +173,46 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
         }
       }
     }
-
-    clones.forEach((n) => body.appendChild(n));
-    // add spacing paragraph between groups
-    if (gi < groups.length - 1) {
-      body.appendChild(doc.createElementNS(W, 'w:p'));
-    }
   }
 
-  // add footer
-  const footerP = doc.createElementNS(W, 'w:p');
-  const footerR = doc.createElementNS(W, 'w:r');
-  const footerT = doc.createElementNS(W, 'w:t');
-  footerT.setAttribute('xml:space', 'preserve');
-  footerT.textContent = `VP EXAM CELL CT-1-SA-W- ${yr}`;
-  footerR.appendChild(footerT);
-  footerP.appendChild(footerR);
-  body.appendChild(footerP);
+  let lastDept = '';
+  for (let gi = 0; gi < groups.length; gi++) {
+    const g = groups[gi]!;
+    const summary = summarizeRows(g.rows, seatsPerBenchByRoom);
+    const needHeader = gi === 0 || g.department !== lastDept;
+    const block: Element[] = [];
+    if (needHeader) block.push(...headerTemplate.map((el) => el.cloneNode(true) as Element));
+    block.push(...groupTemplate.map((el) => el.cloneNode(true) as Element));
+    fillElements(block, g, summary);
+    block.forEach((n) => body.appendChild(n));
+    lastDept = g.department;
+  }
 
   if (sectPr) body.appendChild(sectPr);
 
   zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
+
+  // Update footer (template footer1.xml) to use academic-year start
+  const footerName = Object.keys(zip.files).find((n) => n.startsWith('word/footer') && n.endsWith('.xml'));
+  if (footerName) {
+    const footerXml = zip.file(footerName)?.asText();
+    if (footerXml) {
+      const fdoc = new DOMParser().parseFromString(footerXml, 'application/xml');
+      const texts = Array.from(fdoc.getElementsByTagNameNS(W, 't'));
+      const all = texts.map((t) => t.textContent || '').join('');
+      if (all.includes('VP EXAM CELL')) {
+        // Put full footer text in first run, clear others (preserves footer presence)
+        texts.forEach((t, i) => { t.textContent = i === 0 ? `VP EXAM CELL CT-1-SA-W- ${yr}` : ''; });
+      } else {
+        for (const t of texts) {
+          const val = t.textContent || '';
+          if (/20\d{2}/.test(val)) t.textContent = val.replace(/20\d{2}/g, yr);
+        }
+      }
+      zip.file(footerName, new XMLSerializer().serializeToString(fdoc));
+    }
+  }
+
   const out = zip.generate({ type: 'uint8array', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
   return new Blob([new Uint8Array(out)], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 }
