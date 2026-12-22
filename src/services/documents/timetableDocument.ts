@@ -16,6 +16,42 @@ function downloadBlob(blob: Blob, filename: string): void {
 }
 
 
+function footerLinesForDepartment(dept: string) {
+  const d = (dept || '').toUpperCase();
+  if (d === 'CO') {
+    return [
+      '(Exam Cell)Prof. Vijay Patil',
+      '(H.O.D CO)',
+      '',
+      '',
+      'Dr. Ashish Ukidve',
+      '(Principal)',
+      'VP-Exam Cell-TT-CT-W-26-27',
+    ];
+  }
+  if (d === 'TE' || d === 'EJ') {
+    return [
+      '(Exam Cell)Prof. Anjum MujawarProf. Vijay Patil',
+      '(H.O.D TE)     (H.O.D CO)',
+      '',
+      '',
+      'Dr. Ashish Ukidve',
+      '(Principal)',
+      'VP-Exam Cell-TT-CT-W-26-27',
+    ];
+  }
+  // IF default
+  return [
+    '(Exam Cell)Prof.  Yogita KhandagaleProf. Vijay Patil',
+    '(H.O.D IT)     (H.O.D CO)',
+    '',
+    '',
+    'Dr. Ashish Ukidve',
+    '(Principal)',
+    'VP-Exam Cell-TT-CT-W-26-27',
+  ];
+}
+
 function buildTimetableBlocks(timetable: Timetable, docx: any) {
   const { Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, BorderStyle } = docx;
   const borders = {
@@ -54,9 +90,35 @@ function buildTimetableBlocks(timetable: Timetable, docx: any) {
   ];
 }
 
+function buildTitleBlock(title: string, docx: any) {
+  const { Table, TableRow, TableCell, Paragraph, TextRun, AlignmentType, WidthType, BorderStyle } = docx;
+  const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
+  const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+  return new Table({
+    width: { size: 100, type: WidthType.PERCENTAGE },
+    rows: [
+      new TableRow({
+        children: [
+          new TableCell({ borders: noBorders, width: { size: 15, type: WidthType.PERCENTAGE }, children: [new Paragraph({ text: '' })] }),
+          new TableCell({
+            borders: noBorders,
+            width: { size: 85, type: WidthType.PERCENTAGE },
+            children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: title, size: 28 })] })],
+          }),
+        ],
+      }),
+    ],
+  });
+}
+
+function buildFooterBlocks(dept: string, docx: any) {
+  const { Paragraph, TextRun } = docx;
+  return footerLinesForDepartment(dept).map((line) => new Paragraph({ children: [new TextRun({ text: line, size: 22 })] }));
+}
+
 export async function downloadTimetableDocx(timetable: Timetable): Promise<void> {
   const docx = await import('docx');
-  const { Document, Packer, Paragraph, TextRun, AlignmentType } = docx as any;
+  const { Document, Packer } = docx as any;
   const term = timetable.termType === 'even' ? 'Even' : 'Odd';
   const year = timetable.academicYear || '2026-27';
   const baseTitle = timetable.title?.includes('Timetable for Class Test')
@@ -67,8 +129,9 @@ export async function downloadTimetableDocx(timetable: Timetable): Promise<void>
     sections: [{
       properties: {},
       children: [
-        new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: title, bold: false, size: 28 })] }),
+        buildTitleBlock(title, docx),
         ...buildTimetableBlocks(timetable, docx),
+        ...buildFooterBlocks(timetable.department, docx),
       ],
     }],
   });
@@ -78,14 +141,14 @@ export async function downloadTimetableDocx(timetable: Timetable): Promise<void>
 
 export async function downloadCombinedTimetablesDocx(timetables: Timetable[], filename = 'timetables.docx'): Promise<void> {
   const docx = await import('docx');
-  const { Document, Packer, Paragraph, TextRun, AlignmentType } = docx as any;
+  const { Document, Packer, Paragraph } = docx as any;
   if (timetables.length === 0) return;
   const first = timetables[0]!;
   const term = first.termType === 'even' ? 'Even' : 'Odd';
   const year = first.academicYear || '2026-27';
   const title = `Timetable for Class Test-1 (${term} Semester ${year})`;
   const children: any[] = [
-    new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 200 }, children: [new TextRun({ text: title, bold: false, size: 28 })] }),
+    buildTitleBlock(title, docx),
   ];
   timetables.forEach((t, idx) => {
     children.push(...buildTimetableBlocks(t, docx));
@@ -94,6 +157,8 @@ export async function downloadCombinedTimetablesDocx(timetables: Timetable[], fi
       children.push(new Paragraph({ text: '' }));
     }
   });
+  const depts = [...new Set(timetables.map((t) => (t.department || '').toUpperCase()))];
+  children.push(...buildFooterBlocks(depts.length === 1 ? (depts[0] || first.department) : first.department, docx));
   const doc = new Document({ sections: [{ properties: {}, children }] });
   const blob = await Packer.toBlob(doc);
   downloadBlob(blob, safeName(filename.endsWith('.docx') ? filename : `${filename}.docx`));
@@ -137,6 +202,17 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
       margin: { left: 40, right: 40 },
     });
     y = (doc as any).lastAutoTable.finalY + 28;
+  }
+
+  const depts = [...new Set(timetables.map((t) => (t.department || '').toUpperCase()))];
+  const footer = footerLinesForDepartment(depts.length === 1 ? (depts[0] || first.department) : first.department);
+  if (y > 700) { doc.addPage(); y = 50; }
+  doc.setFontSize(10);
+  doc.setFont('helvetica', 'normal');
+  for (const line of footer) {
+    if (y > 780) { doc.addPage(); y = 50; }
+    doc.text(line, 40, y);
+    y += 16;
   }
 
   doc.save(safeName(filename.endsWith('.pdf') ? filename : `${filename}.pdf`));
