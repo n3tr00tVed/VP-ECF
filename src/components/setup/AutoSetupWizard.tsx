@@ -160,7 +160,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   const [division, setDivision] = useState('');
 
   // Timetable step
-  const [ttDepartment, setTtDepartment] = useState<'IF'|'CO'|'TE'>('IF');
+  const [ttDepartment, setTtDepartment] = useState<'IF'|'CO'|'TE'|'EJ'>('IF');
   const [ttSemester, setTtSemester] = useState<number>(1);
   const [ttDivision, setTtDivision] = useState<'A'|'B'|'C'|'D'>('A');
   const [ttClassLabel, setTtClassLabel] = useState('Class: IF1K - A/B/C/D');
@@ -1400,12 +1400,12 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Select label="Department" value={ttDepartment} onChange={(e) => {
-                const dep = e.target.value as 'IF'|'CO'|'TE';
+                const dep = e.target.value as 'IF'|'CO'|'TE'|'EJ';
                 setTtDepartment(dep);
                 const cls = `${dep}${ttSemester}K`;
                 setTtClassLabel(`Class: ${cls} - A/B/C/D`);
                 setTtTitle(`Timetable ${cls} ${ttDivision}`);
-              }} options={[{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'TE',label:'TE'}]} />
+              }} options={[{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'TE',label:'TE'},{value:'EJ',label:'EJ'}]} />
               <Select label="Semester" value={String(ttSemester)} onChange={(e) => {
                 const sem = Number(e.target.value);
                 setTtSemester(sem);
