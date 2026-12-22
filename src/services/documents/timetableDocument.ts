@@ -52,134 +52,182 @@ function footerLinesForDepartment(dept: string) {
   ];
 }
 
-function buildTimetableBlocks(timetable: Timetable, docx: any) {
-  const { Paragraph, Table, TableRow, TableCell, TextRun, WidthType, AlignmentType, BorderStyle } = docx;
-  const borders = {
-    top: { style: BorderStyle.SINGLE, size: 1, color: '000000' },
-    bottom: { style: BorderStyle.SINGLE, size: 1, color: '000000' },
-    left: { style: BorderStyle.SINGLE, size: 1, color: '000000' },
-    right: { style: BorderStyle.SINGLE, size: 1, color: '000000' },
-    insideHorizontal: { style: BorderStyle.SINGLE, size: 1, color: '000000' },
-    insideVertical: { style: BorderStyle.SINGLE, size: 1, color: '000000' },
-  };
-  const headerCell = (text: string) =>
-    new TableCell({
-      borders,
-      shading: { fill: 'D9D9D9' },
-      children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text, bold: true, size: 22 })] })],
-    });
-  const cell = (text: string) =>
-    new TableCell({
-      borders,
-      children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: text || '', size: 22 })] })],
-    });
-
-  const rows = timetable.rows.length > 0 ? timetable.rows : [{ id: '', date: '', time: '', courseCode: '', courseName: '' }, { id: '2', date: '', time: '', courseCode: '', courseName: '' }, { id: '3', date: '', time: '', courseCode: '', courseName: '' }];
-
-  const table = new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    rows: [
-      new TableRow({ children: ['Date', 'Time', 'Course Code', 'Course Name'].map(headerCell) }),
-      ...rows.map((r) => new TableRow({ children: [cell(r.date), cell(r.time), cell(r.courseCode), cell(r.courseName)] })),
-    ],
-  });
-
-  return [
-    new Paragraph({ spacing: { before: 120, after: 120 }, children: [new TextRun({ text: timetable.classLabel || `Class: ${timetable.department}${timetable.semester}K - A/B/C/D`, bold: true, size: 24 })] }),
-    table,
-    new Paragraph({ text: '' }),
-  ];
+async function loadTemplateDocx(department: string): Promise<ArrayBuffer> {
+  const dept = (department || 'IF').toUpperCase();
+  const name = dept === 'CO' ? 'CO' : dept === 'TE' || dept === 'EJ' ? 'TE' : 'IF';
+  const base = (import.meta as any).env?.BASE_URL || '/';
+  const res = await fetch(`${base}timetable-templates/${name}.docx`);
+  if (!res.ok) throw new Error(`Timetable format template not found for ${name}.`);
+  return await res.arrayBuffer();
 }
 
-async function loadLogoData(): Promise<ArrayBuffer | null> {
-  try {
-    const base = (import.meta as any).env?.BASE_URL || '/';
-    const res = await fetch(`${base}timetable-logo.png`);
-    if (!res.ok) return null;
-    return await res.arrayBuffer();
-  } catch {
-    return null;
+function setCellText(cell: Element, text: string, W: string): void {
+  const doc = cell.ownerDocument!;
+  const p = cell.getElementsByTagNameNS(W, 'p')[0] ?? cell.appendChild(doc.createElementNS(W, 'w:p'));
+  // remove existing runs
+  const runs = Array.from(p.getElementsByTagNameNS(W, 'r'));
+  runs.forEach((r) => r.parentNode?.removeChild(r));
+  const r = doc.createElementNS(W, 'w:r');
+  const t = doc.createElementNS(W, 'w:t');
+  if (/^\s|\s$/.test(text)) t.setAttribute('xml:space', 'preserve');
+  t.textContent = text;
+  r.appendChild(t);
+  p.appendChild(r);
+}
+
+function fillTemplateXml(xml: string, timetables: Timetable[]): string {
+  const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
+  const parser = new DOMParser();
+  const doc = parser.parseFromString(xml, 'application/xml');
+
+  const first = timetables[0];
+  const term = first?.termType === 'even' ? 'Even' : 'Odd';
+  const year = first?.academicYear || '2026-27';
+  const desiredTitle = `Timetable for Class Test-1 (${term} Semester ${year})`;
+
+  // Update title text wherever it appears
+  const allTextNodes = Array.from(doc.getElementsByTagNameNS(W, 't'));
+  for (const t of allTextNodes) {
+    const val = t.textContent || '';
+    if (/Timetable for Class Test/i.test(val) && /Semester/i.test(val)) {
+      t.textContent = desiredTitle;
+    }
   }
-}
 
-function buildTitleBlock(title: string, docx: any, logoData: ArrayBuffer | null) {
-  const { Table, TableRow, TableCell, Paragraph, TextRun, AlignmentType, WidthType, BorderStyle, ImageRun } = docx;
-  const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
-  const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder, insideHorizontal: noBorder, insideVertical: noBorder };
-  const logoChildren = logoData
-    ? [new Paragraph({ children: [new ImageRun({ data: logoData, transformation: { width: 90, height: 90 } })] })]
-    : [new Paragraph({ text: '' })];
-  return new Table({
-    width: { size: 100, type: WidthType.PERCENTAGE },
-    rows: [
-      new TableRow({
-        children: [
-          new TableCell({ borders: noBorders, width: { size: 15, type: WidthType.PERCENTAGE }, children: logoChildren }),
-          new TableCell({
-            borders: noBorders,
-            shading: { fill: 'F2F2F2' },
-            width: { size: 85, type: WidthType.PERCENTAGE },
-            children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: title, size: 32, bold: true })] })],
-          }),
-        ],
-      }),
-    ],
+  // Update class label paragraphs
+  const paragraphs = Array.from(doc.getElementsByTagNameNS(W, 'p'));
+  const classParas = paragraphs.filter((p) => {
+    const txt = Array.from(p.getElementsByTagNameNS(W, 't')).map((n) => n.textContent || '').join('');
+    return /^Class\s*:/i.test(txt.trim());
   });
+
+  // determine the 3 class slots for this term
+  const dept = (first?.department || 'IF').toUpperCase();
+  const sems = term === 'Even' ? [2, 4, 6] : [1, 3, 5];
+  const bySem = new Map<number, Timetable>();
+  for (const t of timetables) bySem.set(Number(t.semester), t);
+
+  for (let i = 0; i < classParas.length; i++) {
+    const p = classParas[i]!;
+    const sem = sems[i] ?? sems[sems.length - 1] ?? 1;
+    const tt = bySem.get(sem);
+    const label = tt?.classLabel || defaultClassLabelForDept(dept, sem);
+    // replace all text in paragraph with single run text
+    const runs = Array.from(p.getElementsByTagNameNS(W, 'r'));
+    if (runs.length === 0) continue;
+    // keep first run's rPr
+    const firstRun = runs[0]!;
+    // remove other runs
+    for (let r = 1; r < runs.length; r++) runs[r]!.parentNode?.removeChild(runs[r]!);
+    // remove text nodes in first run
+    Array.from(firstRun.getElementsByTagNameNS(W, 't')).forEach((n) => n.parentNode?.removeChild(n));
+    const t = doc.createElementNS(W, 'w:t');
+    t.setAttribute('xml:space', 'preserve');
+    t.textContent = label;
+    firstRun.appendChild(t);
+  }
+
+  // Fill timetable tables
+  const tables = Array.from(doc.getElementsByTagNameNS(W, 'tbl'));
+  const timetableTables = tables.filter((tbl) => {
+    const rows = Array.from(tbl.getElementsByTagNameNS(W, 'tr'));
+    return rows.some((row) => {
+      const cells = Array.from(row.getElementsByTagNameNS(W, 'tc'));
+      const texts = cells.map((c) => Array.from(c.getElementsByTagNameNS(W, 't')).map((n) => n.textContent || '').join('').trim().toLowerCase());
+      return texts.includes('date') && texts.some((x) => x.includes('course'));
+    });
+  });
+
+  for (let i = 0; i < timetableTables.length; i++) {
+    const tbl = timetableTables[i]!;
+    const sem = sems[i] ?? sems[sems.length - 1] ?? 1;
+    const tt = bySem.get(sem) || null;
+    const dataRows = tt?.rows?.length ? tt.rows : [];
+
+    const trs = Array.from(tbl.getElementsByTagNameNS(W, 'tr'));
+    // identify header row(s) and data rows
+    let headerCount = 0;
+    for (const row of trs) {
+      const txt = Array.from(row.getElementsByTagNameNS(W, 't')).map((n) => n.textContent || '').join(' ').toLowerCase();
+      if (txt.includes('date') && txt.includes('course')) headerCount++;
+      else break;
+    }
+    const templateDataRows = trs.slice(headerCount);
+    const needed = Math.max(dataRows.length, templateDataRows.length, 1);
+
+    // adjust row count
+    if (templateDataRows.length < needed) {
+      const last = templateDataRows[templateDataRows.length - 1] || trs[trs.length - 1];
+      for (let k = templateDataRows.length; k < needed; k++) {
+        const clone = last!.cloneNode(true) as Element;
+        // clear clone texts
+        Array.from(clone.getElementsByTagNameNS(W, 'tc')).forEach((cell) => setCellText(cell, '', W));
+        tbl.appendChild(clone);
+        templateDataRows.push(clone);
+      }
+    } else if (templateDataRows.length > needed) {
+      for (let k = needed; k < templateDataRows.length; k++) {
+        templateDataRows[k]!.parentNode?.removeChild(templateDataRows[k]!);
+      }
+    }
+
+    const finalRows = Array.from(tbl.getElementsByTagNameNS(W, 'tr')).slice(headerCount);
+    for (let r = 0; r < finalRows.length; r++) {
+      const row = finalRows[r]!;
+      const cells = Array.from(row.getElementsByTagNameNS(W, 'tc'));
+      const src = dataRows[r];
+      const values = [src?.date ?? '', src?.time ?? '', src?.courseCode ?? '', src?.courseName ?? ''];
+      for (let c = 0; c < cells.length; c++) {
+        setCellText(cells[c]!, values[c] ?? '', W);
+      }
+    }
+  }
+
+  return new XMLSerializer().serializeToString(doc);
 }
 
-function buildFooterBlocks(dept: string, docx: any) {
-  const { Paragraph, TextRun } = docx;
-  return footerLinesForDepartment(dept).map((line) => new Paragraph({ children: [new TextRun({ text: line, size: 22 })] }));
+function defaultClassLabelForDept(dept: string, semester: number) {
+  const cls = `${dept}${semester}K`;
+  if (semester === 3 || semester === 4) return `Class: ${cls} -D2Y- A/B/C/D`;
+  return `Class: ${cls} - A/B/C`;
+}
+
+async function buildDocxFromTemplate(timetables: Timetable[]): Promise<Blob> {
+  if (timetables.length === 0) throw new Error('No timetable to export.');
+  const PizZip = (await import('pizzip')).default;
+  const dept = timetables[0]!.department || 'IF';
+  const buf = await loadTemplateDocx(dept);
+  const zip = new PizZip(buf);
+  const docXml = zip.file('word/document.xml')?.asText();
+  if (!docXml) throw new Error('Template document.xml not found.');
+
+  const filled = fillTemplateXml(docXml, timetables);
+  zip.file('word/document.xml', filled);
+  const out = zip.generate({ type: 'uint8array', mimeType: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  const bytes = new Uint8Array(out);
+  return new Blob([bytes], { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
 }
 
 export async function downloadTimetableDocx(timetable: Timetable): Promise<void> {
-  const docx = await import('docx');
-  const { Document, Packer } = docx as any;
-  const term = timetable.termType === 'even' ? 'Even' : 'Odd';
-  const year = timetable.academicYear || '2026-27';
-  const baseTitle = timetable.title?.includes('Timetable for Class Test')
-    ? timetable.title
-    : `Timetable for Class Test-1 (${term} Semester ${year})`;
-  const title = baseTitle.replace(/\((Odd|Even) Semester/i, `(${term} Semester`);
-  const logoData = await loadLogoData();
-  const doc = new Document({
-    sections: [{
-      properties: {},
-      children: [
-        buildTitleBlock(title, docx, logoData),
-        ...buildTimetableBlocks(timetable, docx),
-        ...buildFooterBlocks(timetable.department, docx),
-      ],
-    }],
-  });
-  const blob = await Packer.toBlob(doc);
+  const blob = await buildDocxFromTemplate([timetable]);
   downloadBlob(blob, `${safeName(timetable.title || 'timetable')}.docx`);
 }
 
 export async function downloadCombinedTimetablesDocx(timetables: Timetable[], filename = 'timetables.docx'): Promise<void> {
-  const docx = await import('docx');
-  const { Document, Packer, Paragraph } = docx as any;
   if (timetables.length === 0) return;
-  const first = timetables[0]!;
-  const term = first.termType === 'even' ? 'Even' : 'Odd';
-  const year = first.academicYear || '2026-27';
-  const title = `Timetable for Class Test-1 (${term} Semester ${year})`;
-  const logoData = await loadLogoData();
-  const children: any[] = [
-    buildTitleBlock(title, docx, logoData),
-  ];
-  timetables.forEach((t, idx) => {
-    children.push(...buildTimetableBlocks(t, docx));
-    // no page break between classes in same document (matches sample), just spacing
-    if (idx < timetables.length - 1) {
-      children.push(new Paragraph({ text: '' }));
-    }
-  });
+  // if multiple departments, generate per-department docs would be better; for now group by dept and use first dept template
   const depts = [...new Set(timetables.map((t) => (t.department || '').toUpperCase()))];
-  children.push(...buildFooterBlocks(depts.length === 1 ? (depts[0] || first.department) : first.department, docx));
-  const doc = new Document({ sections: [{ properties: {}, children }] });
-  const blob = await Packer.toBlob(doc);
-  downloadBlob(blob, safeName(filename.endsWith('.docx') ? filename : `${filename}.docx`));
+  if (depts.length === 1) {
+    const blob = await buildDocxFromTemplate(timetables);
+    downloadBlob(blob, safeName(filename.endsWith('.docx') ? filename : `${filename}.docx`));
+    return;
+  }
+  // mixed departments: export one combined doc per department bundled sequentially as separate downloads
+  for (const dept of depts) {
+    const list = timetables.filter((t) => (t.department || '').toUpperCase() === dept);
+    const blob = await buildDocxFromTemplate(list);
+    downloadBlob(blob, safeName(`${dept}-timetable.docx`));
+  }
 }
 
 export async function downloadTimetablePdf(timetable: Timetable): Promise<void> {
@@ -216,7 +264,7 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
       body,
       theme: 'grid',
       styles: { fontSize: 10, halign: 'center', cellPadding: 6, lineColor: [0, 0, 0], lineWidth: 0.5 },
-      headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
+      headStyles: { fillColor: [217, 217, 217], textColor: [0, 0, 0], fontStyle: 'bold' },
       margin: { left: 40, right: 40 },
     });
     y = (doc as any).lastAutoTable.finalY + 28;
