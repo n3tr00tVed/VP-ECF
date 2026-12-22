@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { Plus, Trash2, Download, Save } from 'lucide-react';
-import { DocumentBuilder } from '@/components/documents/DocumentBuilder';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
@@ -177,9 +176,7 @@ export function GateCopyPage() {
         </Card>
       </div>
 
-      <div className="mt-6">
-        <DocumentBuilder type="gate_copy" />
-      </div>
+
     </div>
   );
 }
