@@ -102,6 +102,10 @@ function setParagraphText(p: Element, W: string, text: string) {
 }
 
 export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Promise<Blob> {
+  return buildCombinedGateCopyDocx([{ rows, meta }]);
+}
+
+export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[]; meta: FieldMeta }>): Promise<Blob> {
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
   const buf = await loadTemplate();
   const zip = new PizZip(buf);
@@ -112,12 +116,13 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
   const body = doc.getElementsByTagNameNS(W, 'body')[0]!;
   const children = Array.from(body.childNodes).filter((n) => n.nodeType === 1) as Element[];
 
-  const groups = groupRows(rows, meta);
+  const first = items[0]!;
+  const groups = items.flatMap((it) => groupRows(it.rows, it.meta));
   const settings = useSettingsStore.getState().settings;
-  const ay = ((meta.exam.academicYear || (settings as any)?.defaultAcademicYear || '2026-27') as string).trim();
+  const ay = (((first.meta.exam.academicYear || (settings as any)?.defaultAcademicYear || '2026-27') as string)).trim();
   const yr = ay.match(/(20\d{2})/)?.[1] || '2026';
 
-  const roomIds = [...new Set(rows.map((r) => r.roomId).filter(Boolean))];
+  const roomIds = [...new Set(items.flatMap((it) => it.rows.map((r) => r.roomId)).filter(Boolean))];
   const rooms = roomIds.length > 0 ? await getRoomsByIds(roomIds) : [];
   const seatsPerBenchByRoom: Record<string, number> = {};
   for (const room of rooms) seatsPerBenchByRoom[room.id] = room.seatsPerBench || 1;
