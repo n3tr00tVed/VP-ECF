@@ -75,8 +75,10 @@ function setCellText(cell: Element, text: string, W: string) {
   const doc = cell.ownerDocument!;
   const p = cell.getElementsByTagNameNS(W, 'p')[0] ?? cell.appendChild(doc.createElementNS(W, 'w:p'));
   const runs = Array.from(p.getElementsByTagNameNS(W, 'r'));
+  const rPr = runs[0]?.getElementsByTagNameNS(W, 'rPr')[0]?.cloneNode(true) ?? null;
   runs.forEach((r) => r.parentNode?.removeChild(r));
   const r = doc.createElementNS(W, 'w:r');
+  if (rPr) r.appendChild(rPr);
   const t = doc.createElementNS(W, 'w:t');
   if (/^\s|\s$/.test(text)) t.setAttribute('xml:space', 'preserve');
   t.textContent = text;

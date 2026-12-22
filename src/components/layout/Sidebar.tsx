@@ -29,7 +29,7 @@ interface NavItem {
 
 const PRIMARY: NavItem[] = [
   { to: '/seating', label: 'Seating Chart', icon: <LayoutGrid className="h-5 w-5" /> },
-  { to: '/gate-copy', label: 'Gate Copy', icon: <ShieldCheck className="h-5 w-5" /> },
+  { to: '/gate-copy', label: 'Seating Chart/Gate Copy', icon: <ShieldCheck className="h-5 w-5" /> },
   { to: '/door-copy', label: 'Door Copy', icon: <DoorOpen className="h-5 w-5" /> },
   { to: '/attendance', label: 'Attendance Sheet', icon: <CalendarCheck className="h-5 w-5" /> },
   { to: '/supervision', label: 'Supervision', icon: <ClipboardList className="h-5 w-5" /> },

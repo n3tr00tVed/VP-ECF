@@ -119,7 +119,14 @@ export function buildRows(arrangement: SeatingArrangement, options: RowFilterOpt
   for (const seater of arrangement.seaters) {
     if (block && seater.block !== block) continue;
     if (room && seater.roomId !== room && seater.roomName !== room) continue;
-    if (className && seater.className !== className) continue;
+    if (className) {
+      const deptCode = className.toUpperCase();
+      const isDept = deptCode === 'IF' || deptCode === 'CO' || deptCode === 'TE';
+      const matches = isDept
+        ? seater.className.toUpperCase().startsWith(deptCode)
+        : seater.className === className;
+      if (!matches) continue;
+    }
     if ((minRollNo || maxRollNo) && !withinRollRange(seater.registerNumber, minRollNo, maxRollNo)) continue;
 
     rows.push({

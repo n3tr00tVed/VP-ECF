@@ -60,7 +60,7 @@ interface FilterConfig {
 
 const FILTER_CONFIG: Record<DocumentType, FilterConfig> = {
   seating_chart: { block: true, room: true, className: false, rollRange: false },
-  gate_copy: { block: false, room: false, className: true, rollRange: true },
+  gate_copy: { block: false, room: false, className: true, rollRange: false },
   door_copy: { block: true, room: true, className: true, rollRange: false },
   attendance_sheet: { block: true, room: true, className: true, rollRange: false },
   // Question papers are generated from the Q-Bank (questionPaper service);
@@ -233,7 +233,8 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
   /** Printable HTML of the history row being previewed ('' for PDF/DOCX/XLSX). */
   const historyPreviewHtml = previewing ? documentHtml(previewing) ?? '' : '';
 
-  const canGenerate = Boolean(exam && arrangementState.data) && !rangeError && !busy;
+  const needsUploadedFormat = (type === 'gate_copy' || type === 'seating_chart') && isProvisional;
+  const canGenerate = Boolean(exam && arrangementState.data) && !rangeError && !busy && !needsUploadedFormat;
 
   async function handleGenerate() {
     if (!exam || !arrangementState.data || rangeError) return;
@@ -577,10 +578,17 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
             )}
             {filters.className && (
               <Select
-                label="Class"
-                placeholder="All classes"
+                label={type === 'gate_copy' || type === 'seating_chart' ? 'Department' : 'Class'}
+                placeholder={type === 'gate_copy' || type === 'seating_chart' ? 'All departments' : 'All classes'}
                 value={className}
-                options={classOptions}
+                options={type === 'gate_copy' || type === 'seating_chart'
+                  ? [
+                      { value: '', label: 'All departments' },
+                      { value: 'IF', label: 'IF' },
+                      { value: 'CO', label: 'CO' },
+                      { value: 'TE', label: 'TE' },
+                    ]
+                  : classOptions}
                 onChange={(event) => setClassName(event.target.value)}
               />
             )}
@@ -611,9 +619,11 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
               value={templateId}
               options={templateOptions}
               hint={
-                isProvisional
-                  ? 'Sample layout — replace with the official college template on the Templates page.'
-                  : `${selectedTemplate?.sourceFormat.toUpperCase()} template · v${selectedTemplate?.version ?? 1}`
+                needsUploadedFormat
+                  ? 'No format is provided. Upload the format to generate.'
+                  : isProvisional
+                    ? 'Sample layout — replace with the official college template on the Templates page.'
+                    : `${selectedTemplate?.sourceFormat.toUpperCase()} template · v${selectedTemplate?.version ?? 1}`
               }
               onChange={(event) => setTemplateId(event.target.value)}
             />
