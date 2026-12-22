@@ -121,7 +121,6 @@ export const COURSES_BY_DEPT_SEM: Record<string, CourseOption[]> = {
   ...build('IF', IF),
   ...build('CO', CO),
   ...build('TE', EJ),
-  ...build('EJ', EJ), // alias
 };
 
 export function getCourseOptions(department: string, semester: number): CourseOption[] {

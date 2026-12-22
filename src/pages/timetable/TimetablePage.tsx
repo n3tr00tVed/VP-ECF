@@ -15,7 +15,7 @@ import { downloadTimetableDocx, downloadCombinedTimetablesDocx, downloadTimetabl
 import { getCourseOptions } from '@/services/timetable/courses';
 import { parseTimetableFile } from '@/services/timetable/import';
 
-const DEPARTMENTS = ['IF', 'CO', 'TE', 'EJ'].map((d) => ({ value: d, label: d }));
+const DEPARTMENTS = ['IF', 'CO', 'TE'].map((d) => ({ value: d, label: d }));
 const SEMESTERS = [1, 2, 3, 4, 5, 6].map((s) => ({ value: String(s), label: `Semester ${s}` }));
 
 function termTypeForSemester(semester: number): 'odd' | 'even' {
