@@ -183,6 +183,17 @@ function fillTemplateXml(xml: string, timetables: Timetable[]): string {
     }
   }
 
+  // Remove background fills/shading behind timetable (keep borders/text)
+  const shadings = Array.from(doc.getElementsByTagNameNS(W, 'shd'));
+  for (const shd of shadings) {
+    shd.setAttribute('w:val', 'clear');
+    shd.setAttribute('w:color', 'auto');
+    shd.setAttribute('w:fill', 'FFFFFF');
+    shd.removeAttribute('w:themeFill');
+    shd.removeAttribute('w:themeFillTint');
+    shd.removeAttribute('w:themeFillShade');
+  }
+
   return new XMLSerializer().serializeToString(doc);
 }
 
@@ -264,7 +275,7 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
       body,
       theme: 'grid',
       styles: { fontSize: 10, halign: 'center', cellPadding: 6, lineColor: [0, 0, 0], lineWidth: 0.5 },
-      headStyles: { fillColor: [217, 217, 217], textColor: [0, 0, 0], fontStyle: 'bold' },
+      headStyles: { fillColor: [255, 255, 255], textColor: [0, 0, 0], fontStyle: 'bold' },
       margin: { left: 40, right: 40 },
     });
     y = (doc as any).lastAutoTable.finalY + 28;
