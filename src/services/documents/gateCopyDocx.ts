@@ -84,12 +84,12 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi]!;
     if (gi > 0) children.push(new Paragraph({ text: '' }));
-    children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: heading, bold: true, size: 28 })] }));
-    children.push(new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: '(0568)', size: 22 })] }));
-    children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: examName, bold: true, size: 24 })] }));
+    children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: heading, bold: true, size: 28 })] }));
+    children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: '(0568)', size: 22 })] }));
+    children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 0 }, children: [new TextRun({ text: examName, bold: true, size: 24 })] }));
     children.push(new Paragraph({ alignment: AlignmentType.CENTER, spacing: { after: 120 }, children: [new TextRun({ text: 'SEATING ARRANGEMENT', bold: true, size: 24 })] }));
-    children.push(new Paragraph({ children: [new TextRun({ text: `Department: - ${g.department}`, size: 22 })] }));
-    children.push(new Paragraph({ spacing: { after: 120 }, children: [new TextRun({ text: `DATE:  ${g.date}                                    TIME: ${g.time}`, size: 22 })] }));
+    children.push(new Paragraph({ indent: { left: -426 }, spacing: { after: 0 }, children: [new TextRun({ text: `Department: - ${g.department}`, size: 22 })] }));
+    children.push(new Paragraph({ indent: { left: -426 }, spacing: { after: 120 }, children: [new TextRun({ text: `DATE:  ${g.date}                                    TIME: ${g.time}`, size: 22 })] }));
 
     const summary = summarizeRows(g.rows);
     const table = new Table({
