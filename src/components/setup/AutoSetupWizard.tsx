@@ -34,6 +34,7 @@ import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
 import { saveTimetable } from '@/services/repositories/timetables';
 import { parseTimetableFile } from '@/services/timetable/import';
+import { getCourseOptions } from '@/services/timetable/courses';
 import type {
   DocumentTemplate,
   Room,
@@ -1439,15 +1440,46 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
                   </tr>
                 </thead>
                 <tbody>
-                  {ttRows.map((row) => (
+                  {ttRows.map((row) => {
+                    const courseOptions = getCourseOptions(ttDepartment, ttSemester);
+                    return (
                     <tr key={row.id} className="border-t border-slate-100">
                       <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.date} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,date:e.target.value}:r))} placeholder="DD/MM/YYYY" /></td>
                       <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.time} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,time:e.target.value}:r))} placeholder="10:00 - 1:00" /></td>
-                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseCode} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,courseCode:e.target.value}:r))} placeholder="Code" /></td>
-                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseName} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,courseName:e.target.value}:r))} placeholder="Course name" /></td>
+                      <td className="px-2 py-1.5">
+                        {courseOptions.length > 0 ? (
+                          <select className="app-input !py-1.5" value={row.courseCode} onChange={(e) => {
+                            const code = e.target.value;
+                            const match = courseOptions.find((c) => c.code === code);
+                            setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,courseCode:code, courseName: match?.name ?? r.courseName}:r));
+                          }}>
+                            <option value="">Select code</option>
+                            {row.courseCode && !courseOptions.some((c)=>c.code===row.courseCode) && <option value={row.courseCode}>{row.courseCode}</option>}
+                            {courseOptions.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+                          </select>
+                        ) : (
+                          <input className="app-input !py-1.5" value={row.courseCode} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,courseCode:e.target.value}:r))} placeholder="Code" />
+                        )}
+                      </td>
+                      <td className="px-2 py-1.5">
+                        {courseOptions.length > 0 ? (
+                          <select className="app-input !py-1.5" value={row.courseName} onChange={(e) => {
+                            const name = e.target.value;
+                            const match = courseOptions.find((c) => c.name === name);
+                            setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,courseName:name, courseCode: match?.code ?? r.courseCode}:r));
+                          }}>
+                            <option value="">Select course</option>
+                            {row.courseName && !courseOptions.some((c)=>c.name===row.courseName) && <option value={row.courseName}>{row.courseName}</option>}
+                            {courseOptions.map((c) => <option key={c.code+c.name} value={c.name}>{c.name}</option>)}
+                          </select>
+                        ) : (
+                          <input className="app-input !py-1.5" value={row.courseName} onChange={(e) => setTtRows((prev)=>prev.map((r)=>r.id===row.id?{...r,courseName:e.target.value}:r))} placeholder="Course name" />
+                        )}
+                      </td>
                       <td className="px-2 py-1.5 text-right"><button type="button" className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => setTtRows((prev)=>prev.filter((r)=>r.id!==row.id))}>×</button></td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>

@@ -12,6 +12,7 @@ import { newId } from '@/utils/id';
 import type { Timetable, TimetableEntry } from '@/types';
 import { listTimetables, saveTimetable, deleteTimetable, makeEmptyRow } from '@/services/repositories/timetables';
 import { downloadTimetableDocx, downloadCombinedTimetablesDocx, downloadTimetablePdf, downloadCombinedTimetablesPdf } from '@/services/documents/timetableDocument';
+import { getCourseOptions } from '@/services/timetable/courses';
 
 const DEPARTMENTS = ['IF', 'CO', 'TE'].map((d) => ({ value: d, label: d }));
 const SEMESTERS = [1, 2, 3, 4, 5, 6].map((s) => ({ value: String(s), label: `Semester ${s}` }));
@@ -187,6 +188,7 @@ export function TimetablePage() {
   }, [draft.department, draft.classLabel, items]);
 
   const selectedClass = `${draft.department}${draft.semester}K`;
+  const courseOptions = useMemo(() => getCourseOptions(draft.department, draft.semester), [draft.department, draft.semester]);
 
   return (
     <div className="space-y-6">
@@ -304,8 +306,36 @@ export function TimetablePage() {
                           <input type="time" className="app-input !py-1.5" value={tr.end.match(/^\d{2}:\d{2}$/) ? tr.end : ''} onChange={(e) => updateRow(row.id, { time: makeTimeRange(tr.start.match(/^\d{2}:\d{2}$/) ? tr.start : '', e.target.value) })} />
                         </div>
                       </td>
-                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseCode} onChange={(e) => updateRow(row.id, { courseCode: e.target.value })} placeholder="Code" /></td>
-                      <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseName} onChange={(e) => updateRow(row.id, { courseName: e.target.value })} placeholder="Course name" /></td>
+                      <td className="px-2 py-1.5">
+                        {courseOptions.length > 0 ? (
+                          <select className="app-input !py-1.5" value={row.courseCode} onChange={(e) => {
+                            const code = e.target.value;
+                            const match = courseOptions.find((c) => c.code === code);
+                            updateRow(row.id, { courseCode: code, courseName: match?.name ?? row.courseName });
+                          }}>
+                            <option value="">Select code</option>
+                            {row.courseCode && !courseOptions.some((c) => c.code === row.courseCode) && <option value={row.courseCode}>{row.courseCode}</option>}
+                            {courseOptions.map((c) => <option key={c.code} value={c.code}>{c.code}</option>)}
+                          </select>
+                        ) : (
+                          <input className="app-input !py-1.5" value={row.courseCode} onChange={(e) => updateRow(row.id, { courseCode: e.target.value })} placeholder="Code" />
+                        )}
+                      </td>
+                      <td className="px-2 py-1.5">
+                        {courseOptions.length > 0 ? (
+                          <select className="app-input !py-1.5" value={row.courseName} onChange={(e) => {
+                            const name = e.target.value;
+                            const match = courseOptions.find((c) => c.name === name);
+                            updateRow(row.id, { courseName: name, courseCode: match?.code ?? row.courseCode });
+                          }}>
+                            <option value="">Select course</option>
+                            {row.courseName && !courseOptions.some((c) => c.name === row.courseName) && <option value={row.courseName}>{row.courseName}</option>}
+                            {courseOptions.map((c) => <option key={c.code + c.name} value={c.name}>{c.name}</option>)}
+                          </select>
+                        ) : (
+                          <input className="app-input !py-1.5" value={row.courseName} onChange={(e) => updateRow(row.id, { courseName: e.target.value })} placeholder="Course name" />
+                        )}
+                      </td>
                       <td className="px-2 py-1.5 text-right">
                         <button type="button" className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => setDraft((p) => ({ ...p, rows: p.rows.filter((r) => r.id !== row.id) }))}>
                           <Trash2 className="h-4 w-4" />
