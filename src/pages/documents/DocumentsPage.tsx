@@ -287,8 +287,11 @@ export function DocumentsPage() {
         description="Every generated Seating Chart, Gate Copy, Door Copy and Attendance Sheet, with the seating arrangement version it was produced from."
         actions={
           <div className="flex gap-2">
-            <Link to="/templates">
-              <Button variant="outline" size="sm">Upload format</Button>
+            <Link to="/templates?type=gate_copy">
+              <Button variant="outline" size="sm">Upload Gate Copy format</Button>
+            </Link>
+            <Link to="/templates?type=door_copy">
+              <Button variant="outline" size="sm">Upload Door Copy format</Button>
             </Link>
             <Button variant="outline" size="sm" onClick={reload} disabled={baseState.loading}>
               Refresh
