@@ -9,18 +9,21 @@ const IF: Record<number, CourseOption[]> = {
   1: [
     { code: '311302', name: 'Basic Mathematics' },
     { code: '311303', name: 'Communication Skills (English)' },
+    { code: '311305', name: 'Basic Science' },
   ],
   2: [
     { code: '312301', name: 'Applied Mathematics' },
-    { code: '312303', name: 'Programming In C' },
+    { code: '312302', name: 'Basic Electrical and Electronics Engineering' },
+    { code: '312303', name: 'Programming in C' },
   ],
   3: [
     { code: '313301', name: 'Data Structure Using C' },
     { code: '313302', name: 'Database Management System' },
-    { code: '313305', name: 'Digital Techniques and Microprocessors' },
     { code: '313304', name: 'Object Oriented Programming Using C++' },
+    { code: '313305', name: 'Digital Techniques and Microprocessors' },
   ],
   4: [
+    { code: '314301', name: 'Environmental Education and Sustainability' },
     { code: '314317', name: 'Java Programming' },
     { code: '314318', name: 'Data Communication and Computer Network' },
     { code: '314319', name: 'Information Security' },
@@ -28,15 +31,13 @@ const IF: Record<number, CourseOption[]> = {
   5: [
     { code: '315319', name: 'Operating System' },
     { code: '315332', name: 'Software Engineering and Testing' },
-    { code: '315321', name: 'Advance Computer Network' },
-    { code: '315324', name: 'Advance Database Management' },
     { code: '315326', name: 'Data Analytics' },
   ],
   6: [
+    { code: '315301', name: 'Management' },
+    { code: '316313', name: 'Emerging Trends in Computer Engineering and Information Technology' },
     { code: '316325', name: 'Wireless and Mobile Network' },
     { code: '316315', name: 'Digital Forensic and Hacking Techniques' },
-    { code: '316316', name: 'Machine Learning' },
-    { code: '316321', name: 'Data Warehousing with Mining Techniques' },
   ],
 };
 
