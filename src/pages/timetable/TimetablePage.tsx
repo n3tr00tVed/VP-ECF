@@ -277,7 +277,7 @@ export function TimetablePage() {
   const courseOptions = useMemo(() => getCourseOptions(draft.department, draft.semester), [draft.department, draft.semester]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 [&_button.rounded-xl:not(:disabled)]:!bg-[#007C39] [&_button.rounded-xl:not(:disabled)]:!text-white [&_button.rounded-xl:not(:disabled)]:!border-[#007C39] [&_button.rounded-xl:not(:disabled)]:!shadow-none [&_button.rounded-xl:not(:disabled):hover]:!bg-[#00652e] [&_button.rounded-xl:disabled]:!bg-[#007C39]/40 [&_button.rounded-xl:disabled]:!text-white [&_label.inline-flex]:!bg-[#007C39] [&_label.inline-flex]:!text-white [&_label.inline-flex]:!border-[#007C39] [&_label.inline-flex:hover]:!bg-[#00652e]">
       <PageHeader
         title="Timetable"
         description="Upload department timetable formats, edit timetables, and download/print for all departments."
