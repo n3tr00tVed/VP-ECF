@@ -65,6 +65,7 @@ function buildTimetableBlocks(timetable: Timetable, docx: any) {
   const headerCell = (text: string) =>
     new TableCell({
       borders,
+      shading: { fill: 'D9D9D9' },
       children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text, bold: true, size: 22 })] })],
     });
   const cell = (text: string) =>
@@ -84,26 +85,41 @@ function buildTimetableBlocks(timetable: Timetable, docx: any) {
   });
 
   return [
-    new Paragraph({ spacing: { before: 120, after: 120 }, children: [new TextRun({ text: timetable.classLabel || `Class: ${timetable.department}${timetable.semester}K - A/B/C/D`, bold: false, size: 24 })] }),
+    new Paragraph({ spacing: { before: 120, after: 120 }, children: [new TextRun({ text: timetable.classLabel || `Class: ${timetable.department}${timetable.semester}K - A/B/C/D`, bold: true, size: 24 })] }),
     table,
     new Paragraph({ text: '' }),
   ];
 }
 
-function buildTitleBlock(title: string, docx: any) {
-  const { Table, TableRow, TableCell, Paragraph, TextRun, AlignmentType, WidthType, BorderStyle } = docx;
+async function loadLogoData(): Promise<ArrayBuffer | null> {
+  try {
+    const base = (import.meta as any).env?.BASE_URL || '/';
+    const res = await fetch(`${base}timetable-logo.png`);
+    if (!res.ok) return null;
+    return await res.arrayBuffer();
+  } catch {
+    return null;
+  }
+}
+
+function buildTitleBlock(title: string, docx: any, logoData: ArrayBuffer | null) {
+  const { Table, TableRow, TableCell, Paragraph, TextRun, AlignmentType, WidthType, BorderStyle, ImageRun } = docx;
   const noBorder = { style: BorderStyle.NONE, size: 0, color: 'FFFFFF' };
-  const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder };
+  const noBorders = { top: noBorder, bottom: noBorder, left: noBorder, right: noBorder, insideHorizontal: noBorder, insideVertical: noBorder };
+  const logoChildren = logoData
+    ? [new Paragraph({ children: [new ImageRun({ data: logoData, transformation: { width: 90, height: 90 } })] })]
+    : [new Paragraph({ text: '' })];
   return new Table({
     width: { size: 100, type: WidthType.PERCENTAGE },
     rows: [
       new TableRow({
         children: [
-          new TableCell({ borders: noBorders, width: { size: 15, type: WidthType.PERCENTAGE }, children: [new Paragraph({ text: '' })] }),
+          new TableCell({ borders: noBorders, width: { size: 15, type: WidthType.PERCENTAGE }, children: logoChildren }),
           new TableCell({
             borders: noBorders,
+            shading: { fill: 'F2F2F2' },
             width: { size: 85, type: WidthType.PERCENTAGE },
-            children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: title, size: 28 })] })],
+            children: [new Paragraph({ alignment: AlignmentType.CENTER, children: [new TextRun({ text: title, size: 32, bold: true })] })],
           }),
         ],
       }),
@@ -125,11 +141,12 @@ export async function downloadTimetableDocx(timetable: Timetable): Promise<void>
     ? timetable.title
     : `Timetable for Class Test-1 (${term} Semester ${year})`;
   const title = baseTitle.replace(/\((Odd|Even) Semester/i, `(${term} Semester`);
+  const logoData = await loadLogoData();
   const doc = new Document({
     sections: [{
       properties: {},
       children: [
-        buildTitleBlock(title, docx),
+        buildTitleBlock(title, docx, logoData),
         ...buildTimetableBlocks(timetable, docx),
         ...buildFooterBlocks(timetable.department, docx),
       ],
@@ -147,8 +164,9 @@ export async function downloadCombinedTimetablesDocx(timetables: Timetable[], fi
   const term = first.termType === 'even' ? 'Even' : 'Odd';
   const year = first.academicYear || '2026-27';
   const title = `Timetable for Class Test-1 (${term} Semester ${year})`;
+  const logoData = await loadLogoData();
   const children: any[] = [
-    buildTitleBlock(title, docx),
+    buildTitleBlock(title, docx, logoData),
   ];
   timetables.forEach((t, idx) => {
     children.push(...buildTimetableBlocks(t, docx));
