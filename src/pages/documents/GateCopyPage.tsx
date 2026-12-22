@@ -1,19 +1,23 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Plus, Trash2, Download, Save } from 'lucide-react';
 import { DocumentBuilder } from '@/components/documents/DocumentBuilder';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Link } from 'react-router-dom';
 import { Button } from '@/components/ui/Button';
 import { Card, CardBody, CardHeader } from '@/components/ui/Card';
 import { Input, Select } from '@/components/ui/Input';
+import { EmptyState } from '@/components/ui/Feedback';
 import { useExamStore } from '@/stores/useExamStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
+import { useAuthStore } from '@/stores/useAuthStore';
 import { getLatestArrangement } from '@/services/repositories/seating';
 import { buildRows } from '@/services/documents/context';
 import { buildCombinedGateCopyDocx } from '@/services/documents/gateCopyDocx';
 import { notify } from '@/stores/useUIStore';
 import { toErrorMessage } from '@/utils/errors';
-
-type GateConfig = { id: string; department: '' | 'IF' | 'CO' | 'TE'; date: string; from: string; to: string };
+import { newId } from '@/utils/id';
+import type { GateCopyConfig } from '@/types';
+import { listGateCopyConfigs, saveGateCopyConfig, deleteGateCopyConfig } from '@/services/repositories/gateCopies';
 
 const DEPTS = [
   { value: '', label: 'All departments' },
@@ -28,81 +32,149 @@ function fmtTime(v: string) {
   let hh = Number(m[1]); const mm = m[2]; const ap = hh >= 12 ? 'PM' : 'AM'; hh = hh % 12 || 12;
   return `${hh}:${mm} ${ap}`;
 }
-function makeId() { return Math.random().toString(36).slice(2, 10); }
+
+function makeNew(userId?: string): GateCopyConfig {
+  const now = new Date().toISOString();
+  return { id: newId(), name: 'Gate Copy', department: '', date: '', fromTime: '', toTime: '', createdAt: now, updatedAt: now, createdBy: userId };
+}
 
 export function GateCopyPage() {
   const exam = useExamStore((s) => s.selected());
   const settings = useSettingsStore((s) => s.settings);
+  const user = useAuthStore((s) => s.user);
+  const [items, setItems] = useState<GateCopyConfig[]>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [draft, setDraft] = useState<GateCopyConfig>(makeNew(user?.id));
   const [busy, setBusy] = useState(false);
-  const [configs, setConfigs] = useState<GateConfig[]>([{ id: makeId(), department: '', date: '', from: '', to: '' }]);
+  const [loading, setLoading] = useState(false);
 
-  function update(id: string, patch: Partial<GateConfig>) {
-    setConfigs((prev) => prev.map((c) => c.id === id ? { ...c, ...patch } : c));
+  async function refresh(selectId?: string) {
+    setLoading(true);
+    try {
+      const list = await listGateCopyConfigs();
+      setItems(list);
+      const pick = (selectId ? list.find((x) => x.id === selectId) : undefined) ?? list[0];
+      if (pick) { setSelectedId(pick.id); setDraft(pick); }
+      else { const n = makeNew(user?.id); setSelectedId(''); setDraft(n); }
+    } catch (e) { notify.error('Failed to load gate copies', toErrorMessage(e)); }
+    finally { setLoading(false); }
   }
-  function addConfig() { setConfigs((prev) => [...prev, { id: makeId(), department: '', date: '', from: '', to: '' }]); }
-  function removeConfig(id: string) { setConfigs((prev) => prev.filter((c) => c.id !== id)); }
+
+  useEffect(() => { void refresh(); }, []);
+
+  function updateDraft(patch: Partial<GateCopyConfig>) { setDraft((prev) => ({ ...prev, ...patch })); }
+
+  async function handleSave() {
+    setBusy(true);
+    try {
+      const saved = await saveGateCopyConfig({ ...draft, createdBy: user?.id, academicYear: settings?.defaultAcademicYear });
+      notify.success('Gate copy saved');
+      await refresh(saved.id);
+    } catch (e) { notify.error('Failed to save gate copy', toErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
+
+  async function handleDelete(id: string) {
+    if (!confirm('Delete this gate copy config?')) return;
+    setBusy(true);
+    try { await deleteGateCopyConfig(id); notify.success('Gate copy deleted'); await refresh(); }
+    catch (e) { notify.error('Failed to delete', toErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
+
+  async function buildItems(source: GateCopyConfig[]) {
+    if (!exam) throw new Error('Select an examination first');
+    const arrangement = await getLatestArrangement(exam.id);
+    if (!arrangement) throw new Error('No saved seating arrangement found for this exam.');
+    return source.map((cfg) => {
+      let rows = buildRows(arrangement, {});
+      if (cfg.department) rows = rows.filter((r) => r.className.toUpperCase().startsWith(cfg.department));
+      const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : cfg.toTime ? fmtTime(cfg.toTime) : '');
+      const meta = { exam: { ...exam, date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy' };
+      return { rows, meta, cfg };
+    }).filter((x) => x.rows.length > 0);
+  }
+
+  async function downloadOne(cfg: GateCopyConfig) {
+    setBusy(true);
+    try {
+      const built = await buildItems([cfg]);
+      if (built.length === 0) throw new Error('No rows found for this gate copy config.');
+      const blob = await buildCombinedGateCopyDocx(built as any);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = `${(cfg.name || 'gate-copy').replace(/[^a-z0-9-_]+/gi,'_')}.docx`; a.click(); URL.revokeObjectURL(url);
+    } catch (e) { notify.error('Failed to download gate copy', toErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
 
   async function downloadCombined() {
     if (!exam) { notify.error('Select an examination first'); return; }
     setBusy(true);
     try {
-      const arrangement = await getLatestArrangement(exam.id);
-      if (!arrangement) throw new Error('No saved seating arrangement found for this exam.');
-      const items = configs.map((cfg) => {
-        let rows = buildRows(arrangement, {});
-        if (cfg.department) rows = rows.filter((r) => r.className.toUpperCase().startsWith(cfg.department));
-        const time = cfg.from && cfg.to ? `${fmtTime(cfg.from)} TO ${fmtTime(cfg.to)}` : (cfg.from ? fmtTime(cfg.from) : cfg.to ? fmtTime(cfg.to) : '');
-        const meta = {
-          exam: { ...exam, date: cfg.date || exam.date, session: (time || exam.session) as any },
-          settings: settings!,
-          rows,
-          templateLabel: 'Gate Copy',
-        };
-        return { rows, meta };
-      }).filter((x) => x.rows.length > 0);
-      if (items.length === 0) throw new Error('No rows found for the selected configurations.');
-      const blob = await buildCombinedGateCopyDocx(items as any);
+      const source = items.length > 0 ? items : [draft];
+      const built = await buildItems(source);
+      if (built.length === 0) throw new Error('No rows found for the saved gate copy configs.');
+      const blob = await buildCombinedGateCopyDocx(built as any);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
-      a.href = url; a.download = `gate-copy-combined.docx`; a.click(); URL.revokeObjectURL(url);
-      notify.success('Combined gate copy downloaded', `${items.length} section(s).`);
-    } catch (e) {
-      notify.error('Failed to generate combined gate copy', toErrorMessage(e));
-    } finally {
-      setBusy(false);
-    }
+      a.href = url; a.download = 'gate-copy-combined.docx'; a.click(); URL.revokeObjectURL(url);
+      notify.success('Combined gate copy downloaded', `${built.length} section(s).`);
+    } catch (e) { notify.error('Failed to generate combined gate copy', toErrorMessage(e)); }
+    finally { setBusy(false); }
   }
 
   return (
     <div>
       <PageHeader
         title="Seating Chart / Gate Copy"
-        description="Seating arrangement / gate copy for verification. Create multiple department copies and download combined."
+        description="Save multiple gate copy configs (like timetable) and download combined."
         actions={<Link to="/templates?type=gate_copy"><Button variant="outline" size="sm">Upload Gate Copy format</Button></Link>}
       />
 
-      <Card className="mb-5">
-        <CardHeader title="Multiple Gate Copies (like Timetable)" description="Add multiple department/date/time entries and download one combined DOCX." />
-        <CardBody className="space-y-3">
-          {configs.map((cfg, idx) => (
-            <div key={cfg.id} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
-              <Select label={idx === 0 ? 'Department' : ''} value={cfg.department} onChange={(e) => update(cfg.id, { department: e.target.value as any })} options={DEPTS} />
-              <Input label={idx === 0 ? 'Date' : ''} type="date" value={cfg.date} onChange={(e) => update(cfg.id, { date: e.target.value })} />
-              <Input label={idx === 0 ? 'From' : ''} type="time" value={cfg.from} onChange={(e) => update(cfg.id, { from: e.target.value })} />
-              <Input label={idx === 0 ? 'To' : ''} type="time" value={cfg.to} onChange={(e) => update(cfg.id, { to: e.target.value })} />
-              <div className="flex gap-2">
-                <Button variant="outline" size="sm" onClick={() => removeConfig(cfg.id)} disabled={configs.length === 1}>Remove</Button>
+      <div className="grid gap-6 lg:grid-cols-3">
+        <Card className="lg:col-span-1">
+          <CardHeader title="Saved Gate Copies" description={loading ? 'Loading...' : `${items.length} saved`} />
+          <CardBody className="space-y-2">
+            <Button variant="outline" size="sm" onClick={() => { setSelectedId(''); setDraft(makeNew(user?.id)); }}><Plus className="h-4 w-4 mr-2" />New</Button>
+            {items.length === 0 ? <EmptyState title="No saved gate copies" description="Create and save gate copy configs." /> : (
+              <div className="space-y-2">
+                {items.map((it) => (
+                  <div key={it.id} className={`flex items-center justify-between rounded-lg border px-3 py-2 ${selectedId === it.id ? 'border-blue-300 bg-blue-50' : 'border-slate-200'}`}>
+                    <button className="text-left min-w-0" onClick={() => { setSelectedId(it.id); setDraft(it); }}>
+                      <div className="text-sm font-medium text-slate-900 truncate">{it.name || 'Gate Copy'}</div>
+                      <div className="text-xs text-slate-500">{it.department || 'All depts'} · {it.date || 'No date'}</div>
+                    </button>
+                    <button className="text-slate-400 hover:text-red-600" onClick={() => void handleDelete(it.id)} title="Delete"><Trash2 className="h-4 w-4" /></button>
+                  </div>
+                ))}
               </div>
-            </div>
-          ))}
-          <div className="flex gap-2">
-            <Button variant="outline" onClick={addConfig}>Add department/copy</Button>
-            <Button onClick={() => void downloadCombined()} loading={busy} disabled={busy}>Download combined</Button>
-          </div>
-        </CardBody>
-      </Card>
+            )}
+          </CardBody>
+        </Card>
 
-      <DocumentBuilder type="gate_copy" />
+        <Card className="lg:col-span-2">
+          <CardHeader title="Gate Copy Details" description="Save config, then download combined for all saved configs." />
+          <CardBody className="space-y-4">
+            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Input label="Name" value={draft.name} onChange={(e) => updateDraft({ name: e.target.value })} />
+              <Select label="Department" value={draft.department} onChange={(e) => updateDraft({ department: e.target.value as any })} options={DEPTS} />
+              <Input label="Date" type="date" value={draft.date} onChange={(e) => updateDraft({ date: e.target.value })} />
+              <Input label="From" type="time" value={draft.fromTime} onChange={(e) => updateDraft({ fromTime: e.target.value })} />
+              <Input label="To" type="time" value={draft.toTime} onChange={(e) => updateDraft({ toTime: e.target.value })} />
+            </div>
+            <div className="flex flex-wrap gap-2">
+              <Button onClick={() => void handleSave()} loading={busy} disabled={busy}><Save className="h-4 w-4 mr-2" />Save</Button>
+              <Button variant="outline" onClick={() => void downloadOne(draft)} loading={busy} disabled={busy}><Download className="h-4 w-4 mr-2" />Download</Button>
+              <Button variant="outline" onClick={() => void downloadCombined()} loading={busy} disabled={busy}><Download className="h-4 w-4 mr-2" />Download combined (all saved)</Button>
+            </div>
+          </CardBody>
+        </Card>
+      </div>
+
+      <div className="mt-6">
+        <DocumentBuilder type="gate_copy" />
+      </div>
     </div>
   );
 }

@@ -774,6 +774,19 @@ export interface Timetable {
   createdBy?: string;
 }
 
+export interface GateCopyConfig {
+  id: string;
+  name: string;
+  department: '' | 'IF' | 'CO' | 'TE';
+  date: string;
+  fromTime: string;
+  toTime: string;
+  academicYear?: string;
+  createdAt: string;
+  updatedAt: string;
+  createdBy?: string;
+}
+
 // ============================================================================
 // UI State
 // ============================================================================

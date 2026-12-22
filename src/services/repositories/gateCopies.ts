@@ -1,0 +1,37 @@
+import { getAll, getById, putRecord, deleteRecord, STORES } from '@/services/db';
+import type { GateCopyConfig } from '@/types';
+import { newId, nowIso } from '@/utils/id';
+
+export async function listGateCopyConfigs(): Promise<GateCopyConfig[]> {
+  const all = await getAll(STORES.GATE_COPY_CONFIGS);
+  return [...all].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+}
+
+export async function getGateCopyConfig(id: string): Promise<GateCopyConfig | undefined> {
+  return getById(STORES.GATE_COPY_CONFIGS, id);
+}
+
+export async function saveGateCopyConfig(
+  input: Omit<GateCopyConfig, 'id' | 'createdAt' | 'updatedAt'> & { id?: string }
+): Promise<GateCopyConfig> {
+  const now = nowIso();
+  const existing = input.id ? await getById(STORES.GATE_COPY_CONFIGS, input.id) : undefined;
+  const record: GateCopyConfig = {
+    id: input.id ?? newId(),
+    name: (input.name || '').trim() || 'Gate Copy',
+    department: input.department,
+    date: input.date || '',
+    fromTime: input.fromTime || '',
+    toTime: input.toTime || '',
+    academicYear: input.academicYear?.trim() || undefined,
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+    createdBy: input.createdBy ?? existing?.createdBy,
+  };
+  await putRecord(STORES.GATE_COPY_CONFIGS, record);
+  return record;
+}
+
+export async function deleteGateCopyConfig(id: string): Promise<void> {
+  await deleteRecord(STORES.GATE_COPY_CONFIGS, id);
+}

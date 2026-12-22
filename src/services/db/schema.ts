@@ -28,6 +28,7 @@ export const STORES = {
   SETTINGS: 'settings',
   AUDIT_LOGS: 'auditLogs',
   TIMETABLES: 'timetables',
+  GATE_COPY_CONFIGS: 'gateCopyConfigs',
 } as const;
 
 export type StoreName = (typeof STORES)[keyof typeof STORES];
@@ -185,6 +186,14 @@ export const storeSchemas: StoreSchema[] = [
       { name: 'department', keyPath: 'department', unique: false },
       { name: 'semester', keyPath: 'semester', unique: false },
       { name: 'division', keyPath: 'division', unique: false },
+      { name: 'updatedAt', keyPath: 'updatedAt', unique: false },
+    ],
+  },
+  {
+    name: STORES.GATE_COPY_CONFIGS,
+    keyPath: 'id',
+    indexes: [
+      { name: 'department', keyPath: 'department', unique: false },
       { name: 'updatedAt', keyPath: 'updatedAt', unique: false },
     ],
   },

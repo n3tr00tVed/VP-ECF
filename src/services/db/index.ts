@@ -215,6 +215,7 @@ type StoreValue<T extends StoreName> =
   T extends typeof STORES.SETTINGS ? (AppSettings & { id: string; key: string }) :
   T extends typeof STORES.AUDIT_LOGS ? import('@/types').AuditLog :
   T extends typeof STORES.TIMETABLES ? import('@/types').Timetable :
+  T extends typeof STORES.GATE_COPY_CONFIGS ? import('@/types').GateCopyConfig :
   never;
 
 export async function getAll<T extends StoreName>(store: T): Promise<StoreValue<T>[]> {
