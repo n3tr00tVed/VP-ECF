@@ -107,7 +107,7 @@ const EJ: Record<number, CourseOption[]> = {
   6: [
     { code: '316332', name: 'Optical Network and Satellite Communication' },
     { code: '316338', name: 'Computer Network & Data Communication' },
-    { code: '', name: 'Wireless & Mobile Communication' },
+    { code: '316336', name: 'Wireless & Mobile Communication' },
   ],
 };
 
