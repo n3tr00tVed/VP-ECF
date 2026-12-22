@@ -81,20 +81,49 @@ function fillTemplateXml(xml: string, timetables: Timetable[]): string {
     const hasTimings = /timings\s*:/i.test(existing);
     const timingValues = [...new Set((tt?.rows || []).map((r) => (r.time || '').trim()).filter(Boolean))];
     const timingText = timingValues.length === 1 ? timingValues[0] : timingValues.length > 1 ? timingValues[0] : '';
-    const fullLabel = hasTimings ? `${label}  Timings: ${timingText}`.trimEnd() : label;
-    // replace all text in paragraph with single run text
+
     const runs = Array.from(p.getElementsByTagNameNS(W, 'r'));
     if (runs.length === 0) continue;
-    // keep first run's rPr
     const firstRun = runs[0]!;
     // remove other runs
     for (let r = 1; r < runs.length; r++) runs[r]!.parentNode?.removeChild(runs[r]!);
-    // remove text nodes in first run
+    // clear first run content
+    Array.from(firstRun.childNodes).forEach((n) => { if ((n as Element).localName === 't' || (n as Element).localName === 'tab') firstRun.removeChild(n); });
+    // also remove any w:t remnants
     Array.from(firstRun.getElementsByTagNameNS(W, 't')).forEach((n) => n.parentNode?.removeChild(n));
-    const t = doc.createElementNS(W, 'w:t');
-    t.setAttribute('xml:space', 'preserve');
-    t.textContent = fullLabel;
-    firstRun.appendChild(t);
+    Array.from(firstRun.getElementsByTagNameNS(W, 'tab')).forEach((n) => n.parentNode?.removeChild(n));
+
+    const tLabel = doc.createElementNS(W, 'w:t');
+    tLabel.setAttribute('xml:space', 'preserve');
+    tLabel.textContent = label;
+    firstRun.appendChild(tLabel);
+
+    if (hasTimings) {
+      // add right-tab stop in paragraph properties
+      let pPr = p.getElementsByTagNameNS(W, 'pPr')[0];
+      if (!pPr) { pPr = doc.createElementNS(W, 'w:pPr'); p.insertBefore(pPr, p.firstChild); }
+      // remove existing tabs
+      Array.from(pPr.getElementsByTagNameNS(W, 'tabs')).forEach((n) => n.parentNode?.removeChild(n));
+      const tabs = doc.createElementNS(W, 'w:tabs');
+      const tab = doc.createElementNS(W, 'w:tab');
+      tab.setAttribute('w:val', 'right');
+      tab.setAttribute('w:leader', 'none');
+      tab.setAttribute('w:pos', '9000'); // approx right margin for A4 portrait
+      tabs.appendChild(tab);
+      pPr.appendChild(tabs);
+
+      const tabRun = doc.createElementNS(W, 'w:r');
+      // copy rPr for consistent font
+      const rPr = firstRun.getElementsByTagNameNS(W, 'rPr')[0];
+      if (rPr) tabRun.appendChild(rPr.cloneNode(true));
+      const tabEl = doc.createElementNS(W, 'w:tab');
+      tabRun.appendChild(tabEl);
+      const tTime = doc.createElementNS(W, 'w:t');
+      tTime.setAttribute('xml:space', 'preserve');
+      tTime.textContent = `Timings: ${timingText}`;
+      tabRun.appendChild(tTime);
+      p.appendChild(tabRun);
+    }
   }
 
   // Fill timetable tables
@@ -280,8 +309,10 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
     const timingValues = [...new Set((t.rows || []).map((r) => (r.time || '').trim()).filter(Boolean))];
     const timingText = timingValues.length === 1 ? timingValues[0] : timingValues.length > 1 ? timingValues[0] : '';
     const label = t.classLabel || `Class: ${t.department}${t.semester}K - A/B/C/D`;
-    const line = timingText ? `${label}   Timings: ${timingText}` : label;
-    doc.text(line, 40, y);
+    doc.text(label, left, y);
+    if (timingText) {
+      doc.text(`Timings: ${timingText}`, pageWidth - right, y, { align: 'right' });
+    }
     y += 8;
     const body = (t.rows.length ? t.rows : [{ date: '', time: '', courseCode: '', courseName: '' }]).map((r) => [r.date, r.time, r.courseCode, r.courseName]);
     autoTable(doc, {
