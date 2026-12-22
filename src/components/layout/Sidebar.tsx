@@ -9,7 +9,6 @@ import {
   FileStack,
   GraduationCap,
   LayoutDashboard,
-  LayoutGrid,
   LayoutTemplate,
   LogOut,
   Settings,
@@ -28,7 +27,6 @@ interface NavItem {
 }
 
 const PRIMARY: NavItem[] = [
-  { to: '/seating', label: 'Seating Chart', icon: <LayoutGrid className="h-5 w-5" /> },
   { to: '/gate-copy', label: 'Seating Chart/Gate Copy', icon: <ShieldCheck className="h-5 w-5" /> },
   { to: '/door-copy', label: 'Door Copy', icon: <DoorOpen className="h-5 w-5" /> },
   { to: '/attendance', label: 'Attendance Sheet', icon: <CalendarCheck className="h-5 w-5" /> },

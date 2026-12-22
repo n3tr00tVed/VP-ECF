@@ -516,7 +516,7 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
         title="No seating arrangement yet"
         description="Generate a seating arrangement first — every document is produced from the saved arrangement."
         action={
-          <Link to="/seating">
+          <Link to="/gate-copy">
             <Button variant="outline">Go to seating arrangements</Button>
           </Link>
         }

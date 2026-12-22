@@ -7,7 +7,6 @@ import {
   DoorOpen,
   FileText,
   GraduationCap,
-  LayoutGrid,
   ShieldCheck,
   Users,
   type LucideIcon,
@@ -36,7 +35,6 @@ const AutoSetupWizard = lazy(() =>
 );
 
 const EXAM_LINKS: { to: string; label: string; icon: LucideIcon }[] = [
-  { to: '/seating', label: 'Seating chart', icon: LayoutGrid },
   { to: '/gate-copy', label: 'Gate copy', icon: ShieldCheck },
   { to: '/door-copy', label: 'Door copy', icon: DoorOpen },
   { to: '/attendance', label: 'Attendance sheet', icon: CalendarCheck },
@@ -67,10 +65,10 @@ const WORKFLOW: { step: number; title: string; description: string; to: string; 
   },
   {
     step: 4,
-    title: 'Generate seating',
-    description: 'Assign students to rooms deterministically.',
-    to: '/seating',
-    linkLabel: 'Seating chart',
+    title: 'Generate gate copy',
+    description: 'Generate seating chart / gate copy from saved arrangement.',
+    to: '/gate-copy',
+    linkLabel: 'Seating Chart/Gate Copy',
   },
   {
     step: 5,
@@ -344,10 +342,10 @@ export function DashboardPage() {
                     <div className="rounded-md border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-800" role="status">
                       <p className="font-medium">No seating arrangement yet</p>
                       <p className="mt-0.5 text-xs">
-                        Generate a seating arrangement before producing gate copies, door copies or attendance sheets.
+                        Generate seating chart / gate copy from the saved arrangement.
                       </p>
-                      <Button variant="primary" size="sm" className="mt-2" onClick={() => navigate('/seating')}>
-                        Generate seating arrangement
+                      <Button variant="primary" size="sm" className="mt-2" onClick={() => navigate('/gate-copy')}>
+                        Go to Seating Chart/Gate Copy
                       </Button>
                     </div>
                   )}

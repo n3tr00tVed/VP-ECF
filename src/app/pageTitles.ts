@@ -11,7 +11,6 @@ const EXACT_TITLES: Record<string, string> = {
   '/q-bank': 'Question bank',
   '/examinations': 'Examinations',
   '/rooms': 'Blocks & rooms',
-  '/seating': 'Seating chart',
   '/supervision': 'Supervision',
   '/gate-copy': 'Gate copy',
   '/door-copy': 'Door copy',

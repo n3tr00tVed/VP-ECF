@@ -44,9 +44,6 @@ const ExaminationsPage = lazy(() =>
 const RoomsPage = lazy(() =>
   import('@/pages/rooms/RoomsPage').then(module => ({ default: module.RoomsPage }))
 );
-const SeatingChartPage = lazy(() =>
-  import('@/pages/seating/SeatingChartPage').then(module => ({ default: module.SeatingChartPage }))
-);
 const SupervisionPage = lazy(() =>
   import('@/pages/supervision/SupervisionPage').then(module => ({
     default: module.SupervisionPage,
@@ -131,14 +128,6 @@ export const router = createBrowserRouter(
           element: (
             <RequirePermission permission="rooms.manage">
               <RoomsPage />
-            </RequirePermission>
-          ),
-        },
-        {
-          path: 'seating',
-          element: (
-            <RequirePermission permission="seating.manage">
-              <SeatingChartPage />
             </RequirePermission>
           ),
         },
