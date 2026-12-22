@@ -47,6 +47,7 @@ import { renderProvisionalHtml } from './provisionalHtml';
 import { buildXlsxFromRows, fillXlsxTemplate } from './xlsx';
 import { buildDoorCopyWorkbook } from './doorCopy';
 import { buildAttendanceSheetWorkbook } from './attendanceSheet';
+import { buildGateCopyDocx } from './gateCopyDocx';
 import { COLLEGE_DOOR_COPY_FORMAT_ID } from './bundledFormats';
 
 /** Formats offered in the workspace for downloads and provisional layouts. */
@@ -382,8 +383,7 @@ async function produceFile(input: ProduceInput): Promise<{ blob: Blob; format: D
       return { blob: await buildAttendanceSheetWorkbook(rows, meta), format: 'xlsx' };
     }
     if (type === 'gate_copy') {
-      // Gate copy provided format is DOCX; generate a data-filled XLSX gate copy (real data, no sample defaults).
-      return { blob: await buildXlsxFromRows('gate_copy', rows, meta), format: 'xlsx' };
+      return { blob: await buildGateCopyDocx(rows, meta), format: 'docx' };
     }
 
     if (template.sourceFormat === 'docx') {
@@ -407,8 +407,8 @@ async function produceFile(input: ProduceInput): Promise<{ blob: Blob; format: D
     // Allow format-specific generation for known document types.
     if (type === 'door_copy') return { blob: await buildDoorCopyWorkbook(rows, meta), format: 'xlsx' };
     if (type === 'attendance_sheet') return { blob: await buildAttendanceSheetWorkbook(rows, meta), format: 'xlsx' };
-    if (type === 'gate_copy') return { blob: await buildXlsxFromRows('gate_copy', rows, meta), format: 'xlsx' };
-    if (type === 'seating_chart') return { blob: await buildXlsxFromRows('seating_chart', rows, meta), format: 'xlsx' };
+    if (type === 'gate_copy') return { blob: await buildGateCopyDocx(rows, meta), format: 'docx' };
+    if (type === 'seating_chart') return { blob: await buildGateCopyDocx(rows, meta), format: 'docx' };
     throw new Error('Format not uploaded/selected. Please upload and select the required format template.');
   }
 
