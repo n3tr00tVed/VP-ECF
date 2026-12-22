@@ -583,7 +583,6 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
                 value={className}
                 options={type === 'gate_copy' || type === 'seating_chart'
                   ? [
-                      { value: '', label: 'All departments' },
                       { value: 'IF', label: 'IF' },
                       { value: 'CO', label: 'CO' },
                       { value: 'TE', label: 'TE' },
