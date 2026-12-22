@@ -33,6 +33,7 @@ import { notify } from '@/stores/useUIStore';
 import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
 import { saveTimetable } from '@/services/repositories/timetables';
+import { parseTimetableFile } from '@/services/timetable/import';
 import type {
   DocumentTemplate,
   Room,
@@ -164,6 +165,8 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   const [ttClassLabel, setTtClassLabel] = useState('Class: IF1K - A/B/C/D');
   const [ttTitle, setTtTitle] = useState('Timetable IF1K A');
   const [ttRows, setTtRows] = useState([{ id: newId(), date: '', time: '', courseCode: '', courseName: '' }]);
+  const [ttImported, setTtImported] = useState<Awaited<ReturnType<typeof parseTimetableFile>>>([]);
+  const [ttUploadedNames, setTtUploadedNames] = useState<string[]>([]);
 
   // Supervision step
   const [supervisionDatasetId, setSupervisionDatasetId] = useState('');
@@ -1086,21 +1089,24 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       }
 
       // Save timetable (step 5) into Timetable module.
-      let savedTimetableTitle: string | null = null;
-      try {
-        const tt = await saveTimetable({
-          title: ttTitle || `Timetable ${ttDepartment}${ttSemester}K ${ttDivision}`,
-          department: ttDepartment,
-          semester: ttSemester,
-          division: ttDivision,
-          classLabel: ttClassLabel || `Class: ${ttDepartment}${ttSemester}K - A/B/C/D`,
-          termType: ttSemester % 2 === 0 ? 'even' : 'odd',
-          rows: ttRows.map((r) => ({ id: r.id || newId(), date: r.date, time: r.time, courseCode: r.courseCode, courseName: r.courseName })),
-          createdBy: authUserId,
-        });
-        savedTimetableTitle = tt.title;
-      } catch (caught) {
-        warnings.push(`Timetable was not saved: ${toErrorMessage(caught)}`);
+      let savedTimetableCount = ttImported.length;
+      if (ttImported.length === 0) {
+        try {
+          const tt = await saveTimetable({
+            title: ttTitle || `Timetable ${ttDepartment}${ttSemester}K ${ttDivision}`,
+            department: ttDepartment,
+            semester: ttSemester,
+            division: ttDivision,
+            classLabel: ttClassLabel || `Class: ${ttDepartment}${ttSemester}K - A/B/C/D`,
+            termType: ttSemester % 2 === 0 ? 'even' : 'odd',
+            rows: ttRows.map((r) => ({ id: r.id || newId(), date: r.date, time: r.time, courseCode: r.courseCode, courseName: r.courseName })),
+            createdBy: authUserId,
+          });
+          void tt;
+          savedTimetableCount = 1;
+        } catch (caught) {
+          warnings.push(`Timetable was not saved: ${toErrorMessage(caught)}`);
+        }
       }
 
       await loadExams();
@@ -1108,7 +1114,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       const summary = [
         `Students: ${finalStudentCount} saved`,
         `Rooms: ${rooms.length} saved`,
-        `Timetable: ${savedTimetableTitle ? 'saved' : 'not saved'}`,
+        `Timetable: ${savedTimetableCount > 0 ? `${savedTimetableCount} saved` : 'not saved'}`,
         `Exams: 1 saved`,
         `Seating: ${arrangement ? 'saved' : 'not generated'}`,
         `Supervision: ${importedSupervisionDatasets.length} dataset(s)${supervisionDatasetId ? ' + allocation saved' : ' saved'}`,
@@ -1123,6 +1129,44 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       onClose();
     } catch (e) {
       setError(toErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleTimetableUpload(selected: File[]) {
+    if (selected.length === 0) return;
+    setBusy(true);
+    try {
+      const imported: Awaited<ReturnType<typeof parseTimetableFile>> = [];
+      const names: string[] = [];
+      for (const f of selected) {
+        const name = f.name.toLowerCase();
+        if (!name.endsWith('.docx') && !name.endsWith('.xlsx') && !name.endsWith('.xls')) {
+          notify.error('Skipped file', `${f.name}: timetable must be .docx/.xlsx`);
+          continue;
+        }
+        try { await saveUploadedAsTemplate(f, guessTemplateType(f.name), true); } catch { /* template save non-fatal */ }
+        const parsed = await parseTimetableFile(f);
+        for (const t of parsed) {
+          const saved = await saveTimetable({ ...t, createdBy: authUserId });
+          imported.push({ ...t, title: saved.title });
+        }
+        names.push(f.name);
+      }
+      if (imported.length > 0) {
+        setTtImported((prev) => [...prev, ...imported]);
+        setTtUploadedNames((prev) => [...prev, ...names]);
+        const first = imported[0]!;
+        setTtTitle(first.title);
+        setTtDepartment((first.department as 'IF'|'CO'|'TE') || 'IF');
+        setTtSemester(first.semester || 1);
+        setTtClassLabel(first.classLabel || ttClassLabel);
+        setTtRows((first.rows || []).map((r) => ({ id: r.id || newId(), date: r.date, time: r.time, courseCode: r.courseCode, courseName: r.courseName })));
+        notify.success('Timetable uploaded', `${imported.length} timetable(s) saved to Timetable module and Templates.`);
+      }
+    } catch (caught) {
+      notify.error('Timetable upload failed', toErrorMessage(caught));
     } finally {
       setBusy(false);
     }
@@ -1327,7 +1371,21 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
           <div className="space-y-4">
             <div>
               <h3 className="text-base font-semibold text-slate-900">Time Table</h3>
-              <p className="text-sm text-slate-500">Create a department timetable (saved to Timetable module). Even semesters: 2/4/6, Odd: 1/3/5.</p>
+              <p className="text-sm text-slate-500">Upload department timetable(s) or create one manually. Uploaded timetables are saved to the Timetable module and Templates automatically. Even semesters: 2/4/6, Odd: 1/3/5.</p>
+            </div>
+            <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-3">
+              <div className="text-sm font-medium text-slate-800">Upload timetable (per department)</div>
+              <input
+                type="file"
+                multiple
+                accept=".docx,.xlsx,.xls"
+                onChange={(e) => { const files = Array.from(e.target.files ?? []); e.currentTarget.value=''; void handleTimetableUpload(files); }}
+                className="block w-full text-sm"
+              />
+              <p className="text-xs text-slate-500">Upload IF/CO/TE timetable Word/Excel files. They will be saved in Templates and imported into the Timetable module.</p>
+              {ttUploadedNames.length > 0 && (
+                <div className="text-xs text-primary-700">Uploaded: {ttUploadedNames.join(', ')} ({ttImported.length} timetable(s) saved)</div>
+              )}
             </div>
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <Select label="Department" value={ttDepartment} onChange={(e) => {
