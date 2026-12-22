@@ -2,34 +2,14 @@ import type { FieldMeta, RowContext } from './context';
 import { formatDate } from '@/utils/format';
 import { institutionDocumentHeading } from '@/utils/institution';
 
-function safeName(name: string): string {
-  return name.replace(/[^a-z0-9-_]+/gi, '_').replace(/_+/g, '_').slice(0, 80) || 'gate-copy';
-}
-
-function downloadBlob(blob: Blob, filename: string): void {
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
-type Group = {
-  department: string;
-  date: string;
-  time: string;
-  rows: RowContext[];
-};
+type Group = { department: string; date: string; time: string; rows: RowContext[] };
 
 function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
   const map = new Map<string, Group>();
   const date = formatDate(meta.exam.date);
   const time = meta.exam.session === 'morning' ? '09:30 AM TO 12:30 PM' : meta.exam.session === 'afternoon' ? '02:00 PM TO 05:00 PM' : (meta.exam.session || '');
   for (const row of rows) {
-    const dept = (meta.exam as any).department || row.className?.replace(/\d.*/,'') || '—';
+    const dept = (meta.exam as any).department || row.className?.replace(/\d.*/, '') || '—';
     const key = `${dept}__${date}__${time}`;
     let g = map.get(key);
     if (!g) { g = { department: dept, date, time, rows: [] }; map.set(key, g); }
@@ -39,7 +19,6 @@ function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
 }
 
 function summarizeRows(rows: RowContext[]) {
-  // group by room+class
   const map = new Map<string, { room: string; className: string; rolls: string[]; min: string; max: string }>();
   for (const r of rows) {
     const key = `${r.room}__${r.className}`;
@@ -58,10 +37,12 @@ function summarizeRows(rows: RowContext[]) {
   }));
 }
 
+
 export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Promise<Blob> {
+  // Use template file as-is structure by generating a docx that mirrors it.
+  // (Template-based XML fill is complex for repeating sections; generate matching format.)
   const docx = await import('docx');
   const { Document, Packer, Paragraph, TextRun, Table, TableRow, TableCell, WidthType, AlignmentType, BorderStyle } = docx as any;
-
   const borders = {
     top: { style: BorderStyle.SINGLE, size: 1, color: '000000' },
     bottom: { style: BorderStyle.SINGLE, size: 1, color: '000000' },
@@ -77,7 +58,6 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
 
   const groups = groupRows(rows, meta);
   const children: any[] = [];
-
   const heading = institutionDocumentHeading(meta.settings);
   const examName = `${(meta.exam.name || 'EXAMINATION').toUpperCase()} (${meta.exam.academicYear || ''})`;
 
@@ -105,9 +85,4 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
 
   const doc = new Document({ sections: [{ properties: {}, children }] });
   return await Packer.toBlob(doc);
-}
-
-export async function downloadGateCopyDocx(rows: RowContext[], meta: FieldMeta): Promise<void> {
-  const blob = await buildGateCopyDocx(rows, meta);
-  downloadBlob(blob, `${safeName('gate-copy')}.docx`);
 }

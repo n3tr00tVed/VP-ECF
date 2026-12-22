@@ -442,6 +442,36 @@ export function TemplatesPage() {
         )}
       </div>
 
+      <Card className="mb-5">
+        <CardHeader
+          title="Format files (as-is)"
+          description="Original uploaded format files. Download/view the exact formats used for documents."
+        />
+        <CardBody>
+          <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {[
+              { name: 'Gate Copy format (DOCX)', file: 'GATE COPY FINAL.docx' },
+              { name: 'Door Copy format (XLSX)', file: '26 27 TE DOOR COPY.xlsx' },
+              { name: 'Seating Chart format (Gate Copy DOCX)', file: 'GATE COPY FINAL.docx' },
+              { name: 'Attendance Sheet format', file: 'Supervision Chart 2026 CT-1.xlsx' },
+              { name: 'Timetable IF format', file: 'time table IF.docx' },
+              { name: 'Timetable CO format', file: 'time table  CO.docx' },
+              { name: 'Timetable TE format', file: 'time table  TE.docx' },
+            ].map((f) => (
+              <a
+                key={f.name}
+                href={`${import.meta.env.BASE_URL}document-formats/${encodeURIComponent(f.file)}`}
+                download
+                className="flex items-center justify-between rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm text-slate-700 hover:bg-slate-50"
+              >
+                <span>{f.name}</span>
+                <span className="text-xs text-primary-700">Download</span>
+              </a>
+            ))}
+          </div>
+        </CardBody>
+      </Card>
+
       <Card>
         <CardHeader
           title="All templates"
