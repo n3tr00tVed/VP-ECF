@@ -111,10 +111,8 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
 
   const groups = groupRows(rows, meta);
   const settings = useSettingsStore.getState().settings;
-  const ay = (meta.exam.academicYear || (settings as any)?.defaultAcademicYear || '2026-27');
+  const ay = ((meta.exam.academicYear || (settings as any)?.defaultAcademicYear || '2026-27') as string).trim();
   const yr = ay.match(/(20\d{2})/)?.[1] || '2026';
-  const examName = `${(meta.exam.name || 'WINTER - 2026 EXAMINATION').toUpperCase()}`;
-  const examNameWithYear = examName.includes('(') ? examName : `${examName} (${meta.exam.academicYear || ay})`;
 
   const roomIds = [...new Set(rows.map((r) => r.roomId).filter(Boolean))];
   const rooms = roomIds.length > 0 ? await getRoomsByIds(roomIds) : [];
@@ -149,7 +147,12 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
       if (el.localName === 'p') {
         const txt = getText(el, W).trim();
         if (/WINTER|EXAMINATION/i.test(txt) && /EXAM/i.test(txt) && txt !== 'SEATING ARRANGEMENT') {
-          setParagraphText(el, W, examNameWithYear.toUpperCase());
+          // Keep template title style but replace academic year/year with settings year
+          let replaced = txt.replace(/20\d{2}\s*-\s*20\d{2}/g, ay).replace(/20\d{2}-\d{2}/g, ay);
+          // if no academic-year token found, replace standalone year
+          if (replaced === txt) replaced = txt.replace(/20\d{2}/g, yr);
+          // also prefer exam name if template has generic placeholder; but keep as-is replacement
+          setParagraphText(el, W, replaced);
         } else if (/^Department\s*:/i.test(txt) && /DATE\s*:/i.test(txt)) {
           setParagraphText(el, W, `Department: - ${g.department}                    DATE:  ${g.date}                                    TIME: ${g.time}`);
         } else if (/^Department\s*:/i.test(txt)) {
