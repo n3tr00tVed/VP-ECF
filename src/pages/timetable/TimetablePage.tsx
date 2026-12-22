@@ -13,6 +13,7 @@ import type { Timetable, TimetableEntry } from '@/types';
 import { listTimetables, saveTimetable, deleteTimetable, makeEmptyRow } from '@/services/repositories/timetables';
 import { downloadTimetableDocx, downloadCombinedTimetablesDocx, downloadTimetablePdf, downloadCombinedTimetablesPdf } from '@/services/documents/timetableDocument';
 import { getCourseOptions } from '@/services/timetable/courses';
+import { parseTimetableFile } from '@/services/timetable/import';
 
 const DEPARTMENTS = ['IF', 'CO', 'TE', 'EJ'].map((d) => ({ value: d, label: d }));
 const SEMESTERS = [1, 2, 3, 4, 5, 6].map((s) => ({ value: String(s), label: `Semester ${s}` }));
@@ -80,7 +81,7 @@ export function TimetablePage() {
   const user = useAuthStore((s) => s.user);
   const [items, setItems] = useState<Timetable[]>([]);
   const [selectedId, setSelectedId] = useState<string>('');
-  const [formatTitle] = useState<string>('Timetable for Class Test-1 (Odd Semester 2026-27)');
+  const [formatTitle, setFormatTitle] = useState<string>('Timetable for Class Test-1 (Odd Semester 2026-27)');
   const [draft, setDraft] = useState<Timetable>(makeNew());
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -200,6 +201,30 @@ export function TimetablePage() {
     return labels.map((l) => ({ value: l, label: l.replace(/^Class:\s*/i, '') }));
   }, [draft.department, draft.classLabel, items]);
 
+
+  async function handleUploadFormat(file: File) {
+    setBusy(true); setError(null);
+    try {
+      const parsed = await parseTimetableFile(file);
+      if (parsed[0]?.title) {
+        setFormatTitle(parsed[0].title);
+        setDraft((prev) => ({
+          ...prev,
+          title: applyTermToTitle(parsed[0]!.title, termTypeForSemester(prev.semester)),
+          termType: termTypeForSemester(prev.semester),
+        }));
+      }
+      // also import timetables from the format file into module
+      let lastId: string | undefined;
+      for (const t of parsed) {
+        const saved = await saveTimetable({ ...t, createdBy: user?.id });
+        lastId = saved.id;
+      }
+      notify.success('Timetable format uploaded', `${parsed.length} timetable(s) imported from ${file.name}.`);
+      await refresh(lastId);
+    } catch (e) { setError(toErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
   const selectedClass = `${draft.department}${draft.semester}K`;
   const courseOptions = useMemo(() => getCourseOptions(draft.department, draft.semester), [draft.department, draft.semester]);
 
@@ -228,6 +253,10 @@ export function TimetablePage() {
             }} disabled={busy || (items.length === 0 && !draft.title)}>
               <Download className="h-4 w-4 mr-2" /> Print all departments
             </Button>
+            <label className="inline-flex cursor-pointer items-center rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50">
+              Upload timetable format
+              <input type="file" accept=".docx" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; e.currentTarget.value=''; if (f) void handleUploadFormat(f); }} />
+            </label>
             <Button variant="secondary" onClick={() => { const n = makeNew(draft.department, draft.semester); setSelectedId(''); setDraft(n); }}>
               <Plus className="h-4 w-4 mr-2" /> New timetable
             </Button>
