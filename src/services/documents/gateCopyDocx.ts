@@ -149,12 +149,14 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
     for (const el of els) {
       if (el.localName === 'p') {
         const txt = getText(el, W).trim();
-        if (/WINTER|EXAMINATION/i.test(txt) && /EXAM/i.test(txt) && txt !== 'SEATING ARRANGEMENT') {
+        if (/WINTER|EXAMINATION|SUMMER/i.test(txt) && /EXAM|TEST/i.test(txt) && txt !== 'SEATING ARRANGEMENT') {
           // Keep template title style but replace academic year/year with settings year
           let replaced = txt.replace(/20\d{2}\s*-\s*20\d{2}/g, ay).replace(/20\d{2}-\d{2}/g, ay);
-          // if no academic-year token found, replace standalone year
           if (replaced === txt) replaced = txt.replace(/20\d{2}/g, yr);
-          // also prefer exam name if template has generic placeholder; but keep as-is replacement
+          setParagraphText(el, W, replaced);
+        } else if (/VP\s*EXAM\s*CELL/i.test(txt)) {
+          let replaced = txt.replace(/20\d{2}\s*-\s*20\d{2}/g, ay).replace(/20\d{2}-\d{2}/g, ay);
+          if (replaced === txt) replaced = txt.replace(/20\d{2}/g, yr);
           setParagraphText(el, W, replaced);
         } else if (/^Department\s*:/i.test(txt) && /DATE\s*:/i.test(txt)) {
           setParagraphText(el, W, `Department: - ${g.department}                    DATE:  ${g.date}                                    TIME: ${g.time}`);
@@ -162,6 +164,9 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
           setParagraphText(el, W, `Department: - ${g.department}`);
         } else if (/^DATE\s*:/i.test(txt)) {
           setParagraphText(el, W, `DATE:  ${g.date}                                    TIME: ${g.time}`);
+        } else if (/20\d{2}\s*-\s*20\d{2}/.test(txt) || /20\d{2}-\d{2}/.test(txt)) {
+          let replaced = txt.replace(/20\d{2}\s*-\s*20\d{2}/g, ay).replace(/20\d{2}-\d{2}/g, ay);
+          setParagraphText(el, W, replaced);
         }
       } else if (el.localName === 'tbl') {
         const trs = Array.from(el.getElementsByTagNameNS(W, 'tr'));
@@ -210,6 +215,14 @@ export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Pr
   }
 
   if (sectPr) body.appendChild(sectPr);
+
+  // Global academic-year replacement in body (safe: won't match roll numbers)
+  for (const t of Array.from(doc.getElementsByTagNameNS(W, 't'))) {
+    const val = t.textContent || '';
+    if (/20\d{2}\s*-\s*20\d{2}/.test(val) || /20\d{2}-\d{2}/.test(val)) {
+      t.textContent = val.replace(/20\d{2}\s*-\s*20\d{2}/g, ay).replace(/20\d{2}-\d{2}/g, ay);
+    }
+  }
 
   zip.file('word/document.xml', new XMLSerializer().serializeToString(doc));
 
