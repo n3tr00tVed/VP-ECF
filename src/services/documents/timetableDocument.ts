@@ -77,6 +77,11 @@ function fillTemplateXml(xml: string, timetables: Timetable[]): string {
     const sem = sems[i] ?? sems[sems.length - 1] ?? 1;
     const tt = bySem.get(sem);
     const label = tt?.classLabel || defaultClassLabelForDept(dept, sem);
+    const existing = Array.from(p.getElementsByTagNameNS(W, 't')).map((n) => n.textContent || '').join('');
+    const hasTimings = /timings\s*:/i.test(existing);
+    const timingValues = [...new Set((tt?.rows || []).map((r) => (r.time || '').trim()).filter(Boolean))];
+    const timingText = timingValues.length === 1 ? timingValues[0] : timingValues.length > 1 ? timingValues[0] : '';
+    const fullLabel = hasTimings ? `${label}  Timings: ${timingText}`.trimEnd() : label;
     // replace all text in paragraph with single run text
     const runs = Array.from(p.getElementsByTagNameNS(W, 'r'));
     if (runs.length === 0) continue;
@@ -88,7 +93,7 @@ function fillTemplateXml(xml: string, timetables: Timetable[]): string {
     Array.from(firstRun.getElementsByTagNameNS(W, 't')).forEach((n) => n.parentNode?.removeChild(n));
     const t = doc.createElementNS(W, 'w:t');
     t.setAttribute('xml:space', 'preserve');
-    t.textContent = label;
+    t.textContent = fullLabel;
     firstRun.appendChild(t);
   }
 
@@ -272,7 +277,11 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
     if (y > 680) { doc.addPage(); y = 50; }
     doc.setFontSize(12);
     doc.setFont('helvetica', 'normal');
-    doc.text(t.classLabel || `Class: ${t.department}${t.semester}K - A/B/C/D`, 40, y);
+    const timingValues = [...new Set((t.rows || []).map((r) => (r.time || '').trim()).filter(Boolean))];
+    const timingText = timingValues.length === 1 ? timingValues[0] : timingValues.length > 1 ? timingValues[0] : '';
+    const label = t.classLabel || `Class: ${t.department}${t.semester}K - A/B/C/D`;
+    const line = timingText ? `${label}   Timings: ${timingText}` : label;
+    doc.text(line, 40, y);
     y += 8;
     const body = (t.rows.length ? t.rows : [{ date: '', time: '', courseCode: '', courseName: '' }]).map((r) => [r.date, r.time, r.courseCode, r.courseName]);
     autoTable(doc, {
