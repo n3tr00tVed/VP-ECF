@@ -76,12 +76,38 @@ const CO: Record<number, CourseOption[]> = {
 };
 
 const EJ: Record<number, CourseOption[]> = {
-  1: [],
-  2: [],
-  3: [],
-  4: [],
-  5: [],
-  6: [],
+  1: [
+    { code: '311303', name: 'Communication Skills (English)' },
+  ],
+  2: [
+    { code: '312301', name: 'Applied Mathematics' },
+    { code: '312315', name: 'Elements of Electrical Engineering' },
+    { code: '312314', name: 'Basic Electronics' },
+  ],
+  3: [
+    { code: '313324', name: 'Analog Electronics' },
+    { code: '313302', name: 'Database Management System' },
+    { code: '313303', name: 'Digital Techniques' },
+    { code: '313304', name: 'Object Oriented Programming Using C++' },
+  ],
+  4: [
+    { code: '314317', name: 'Java Programming' },
+    { code: '314327', name: 'Consumer Electronic Systems' },
+    { code: '314328', name: 'Microcontroller & Applications' },
+    { code: '314329', name: 'Analog & Digital Communication' },
+  ],
+  5: [
+    { code: '315353', name: 'Operating System Using Linux' },
+    { code: '315338', name: 'Embedded System' },
+    { code: '315326', name: 'Data Analytics' },
+    { code: '315341', name: 'IOT Applications' },
+    { code: '315342', name: 'Microwave Engineering & Radar System' },
+  ],
+  6: [
+    { code: '316332', name: 'Optical Network and Satellite Communication' },
+    { code: '316338', name: 'Computer Network & Data Communication' },
+    { code: '316336', name: 'Wireless & Mobile Communication' },
+  ],
 };
 
 function build(dept: string, bySem: Record<number, CourseOption[]>) {
