@@ -3,6 +3,7 @@ import type { FieldMeta, RowContext } from './context';
 import { formatDate } from '@/utils/format';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 import { getRoomsByIds } from '@/services/repositories/rooms';
+import { resolveTemplate } from '@/services/repositories/templates';
 
 type Group = { department: string; date: string; time: string; rows: RowContext[] };
 
@@ -48,7 +49,21 @@ function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, n
   });
 }
 
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
 async function loadTemplate(): Promise<ArrayBuffer> {
+  // Prefer uploaded template (Gate Copy / Seating Arrangement share same format)
+  for (const type of ['gate_copy', 'seating_chart'] as const) {
+    const t = await resolveTemplate(type as any);
+    if (t && !t.isProvisional && t.sourceFormat === 'docx' && t.sourceFileData) {
+      return base64ToArrayBuffer(t.sourceFileData);
+    }
+  }
   const base = (import.meta as any).env?.BASE_URL || '/';
   const res = await fetch(`${base}gate-copy-template.docx`);
   if (!res.ok) throw new Error('Gate copy format template not found.');
