@@ -16,42 +16,6 @@ function downloadBlob(blob: Blob, filename: string): void {
 }
 
 
-function footerLinesForDepartment(dept: string) {
-  const d = (dept || '').toUpperCase();
-  if (d === 'CO') {
-    return [
-      '(Exam Cell)Prof. Vijay Patil',
-      '(H.O.D CO)',
-      '',
-      '',
-      'Dr. Ashish Ukidve',
-      '(Principal)',
-      'VP-Exam Cell-TT-CT-W-26-27',
-    ];
-  }
-  if (d === 'TE' || d === 'EJ') {
-    return [
-      '(Exam Cell)Prof. Anjum MujawarProf. Vijay Patil',
-      '(H.O.D TE)     (H.O.D CO)',
-      '',
-      '',
-      'Dr. Ashish Ukidve',
-      '(Principal)',
-      'VP-Exam Cell-TT-CT-W-26-27',
-    ];
-  }
-  // IF default
-  return [
-    '(Exam Cell)Prof.  Yogita KhandagaleProf. Vijay Patil',
-    '(H.O.D IT)     (H.O.D CO)',
-    '',
-    '',
-    'Dr. Ashish Ukidve',
-    '(Principal)',
-    'VP-Exam Cell-TT-CT-W-26-27',
-  ];
-}
-
 async function loadTemplateDocx(department: string): Promise<ArrayBuffer> {
   const dept = (department || 'IF').toUpperCase();
   const name = dept === 'CO' ? 'CO' : dept === 'TE' || dept === 'EJ' ? 'TE' : 'IF';
@@ -282,14 +246,48 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
   }
 
   const depts = [...new Set(timetables.map((t) => (t.department || '').toUpperCase()))];
-  const footer = footerLinesForDepartment(depts.length === 1 ? (depts[0] || first.department) : first.department);
-  if (y > 700) { doc.addPage(); y = 50; }
+  const dept = (depts.length === 1 ? (depts[0] || first.department) : first.department).toUpperCase();
+  if (y > 680) { doc.addPage(); y = 50; }
   doc.setFontSize(10);
   doc.setFont('helvetica', 'normal');
-  for (const line of footer) {
-    if (y > 780) { doc.addPage(); y = 50; }
-    doc.text(line, 40, y);
+
+  const leftX = 40;
+
+  if (dept === 'CO') {
+    doc.text('(Exam Cell)Prof. Vijay Patil', leftX, y);
     y += 16;
+    doc.text('(H.O.D CO)', leftX, y);
+    y += 32;
+    doc.text('Dr. Ashish Ukidve', leftX, y);
+    y += 16;
+    doc.text('(Principal)', leftX, y);
+    y += 16;
+    doc.text('VP-Exam Cell-TT-CT-W-26-27', leftX, y);
+  } else if (dept === 'TE' || dept === 'EJ') {
+    doc.text('(Exam Cell)Prof. Anjum Mujawar', leftX, y);
+    doc.text('Prof. Vijay Patil', leftX + 220, y);
+    y += 16;
+    doc.text('(H.O.D TE)', leftX, y);
+    doc.text('(H.O.D CO)', leftX + 220, y);
+    y += 32;
+    doc.text('Dr. Ashish Ukidve', leftX, y);
+    y += 16;
+    doc.text('(Principal)', leftX, y);
+    y += 16;
+    doc.text('VP-Exam Cell-TT-CT-W-26-27', leftX, y);
+  } else {
+    // IF
+    doc.text('(Exam Cell)Prof.  Yogita Khandagale', leftX, y);
+    doc.text('Prof. Vijay Patil', leftX + 240, y);
+    y += 16;
+    doc.text('(H.O.D IT)', leftX, y);
+    doc.text('(H.O.D CO)', leftX + 240, y);
+    y += 32;
+    doc.text('Dr. Ashish Ukidve', leftX, y);
+    y += 16;
+    doc.text('(Principal)', leftX, y);
+    y += 16;
+    doc.text('VP-Exam Cell-TT-CT-W-26-27', leftX, y);
   }
 
   doc.save(safeName(filename.endsWith('.pdf') ? filename : `${filename}.pdf`));
