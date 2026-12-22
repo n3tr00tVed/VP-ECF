@@ -1092,6 +1092,13 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
       // Save timetable (step 5) into Timetable module.
       let savedTimetableCount = ttImported.length;
       if (ttImported.length === 0) {
+        if (ttRows.length === 0) {
+          throw new Error('Timetable must have at least one row.');
+        }
+        const badRow = ttRows.findIndex((r) => !r.date?.trim() || !r.time?.trim() || !r.courseCode?.trim() || !r.courseName?.trim());
+        if (badRow !== -1) {
+          throw new Error(`Timetable row ${badRow + 1}: Date, Time, Course Code and Course Name are all required.`);
+        }
         try {
           const tt = await saveTimetable({
             title: ttTitle || `Timetable ${ttDepartment}${ttSemester}K ${ttDivision}`,

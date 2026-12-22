@@ -138,7 +138,20 @@ export function TimetablePage() {
     setDraft((prev) => ({ ...prev, rows: prev.rows.map((r) => (r.id === id ? { ...r, ...patch } : r)) }));
   }
 
+  function validateRows(rows: TimetableEntry[]) {
+    if (rows.length === 0) return 'Add at least one timetable row.';
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i]!;
+      if (!r.date?.trim() || !r.time?.trim() || !r.courseCode?.trim() || !r.courseName?.trim()) {
+        return `Row ${i + 1}: Date, Time, Course Code and Course Name are all required.`;
+      }
+    }
+    return null;
+  }
+
   async function handleSave() {
+    const validationError = validateRows(draft.rows);
+    if (validationError) { setError(validationError); notify.error('Timetable incomplete', validationError); return; }
     setBusy(true); setError(null);
     try {
       const saved = await saveTimetable({ ...draft, createdBy: user?.id });
