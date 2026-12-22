@@ -55,6 +55,18 @@ function makeTimeRange(start: string, end: string): string {
   return s || e || '';
 }
 
+const TIME_OPTIONS: string[] = (() => {
+  const out: string[] = [];
+  for (let h = 7; h <= 18; h++) {
+    for (const m of [0, 30]) {
+      const hh = String(h).padStart(2, '0');
+      const mm = String(m).padStart(2, '0');
+      out.push(`${hh}:${mm}`);
+    }
+  }
+  return out;
+})();
+
 function defaultClassLabel(dept: string, semester: number) {
   const cls = `${dept}${semester}K`;
   if (semester === 3 || semester === 4) return `Class: ${cls} -D2Y- A/B/C/D`;
@@ -377,7 +389,10 @@ export function TimetablePage() {
                 <thead className="bg-slate-50">
                   <tr>
                     <th className="px-3 py-2 text-left font-medium text-slate-600">Date</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600">Time</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">
+                      <div>Time</div>
+                      <div className="mt-1 flex gap-2 text-[11px] font-normal text-slate-500"><span className="w-28">From</span><span className="w-28">To</span></div>
+                    </th>
                     <th className="px-3 py-2 text-left font-medium text-slate-600">Course Code</th>
                     <th className="px-3 py-2 text-left font-medium text-slate-600">Course Name</th>
                     <th className="px-3 py-2 w-16"></th>
@@ -396,10 +411,17 @@ export function TimetablePage() {
                         <input type="date" className="app-input !py-1.5" value={dateValue} onChange={(e) => updateRow(row.id, { date: e.target.value })} />
                       </td>
                       <td className="px-2 py-1.5">
-                        <div className="flex items-center gap-1">
-                          <input type="time" className="app-input !py-1.5" value={tr.start.match(/^\d{2}:\d{2}$/) ? tr.start : ''} onChange={(e) => updateRow(row.id, { time: makeTimeRange(e.target.value, tr.end.match(/^\d{2}:\d{2}$/) ? tr.end : '') })} />
-                          <span className="text-slate-400 text-xs">to</span>
-                          <input type="time" className="app-input !py-1.5" value={tr.end.match(/^\d{2}:\d{2}$/) ? tr.end : ''} onChange={(e) => updateRow(row.id, { time: makeTimeRange(tr.start.match(/^\d{2}:\d{2}$/) ? tr.start : '', e.target.value) })} />
+                        <div className="flex items-center gap-2">
+                          <select className="app-input !py-1.5 w-28" value={tr.start.match(/^\d{2}:\d{2}$/) ? tr.start : ''} onChange={(e) => updateRow(row.id, { time: makeTimeRange(e.target.value, tr.end.match(/^\d{2}:\d{2}$/) ? tr.end : '') })}>
+                            <option value="">From</option>
+                            {tr.start && !TIME_OPTIONS.includes(tr.start) && <option value={tr.start}>{formatTime12(tr.start)}</option>}
+                            {TIME_OPTIONS.map((t) => <option key={t} value={t}>{formatTime12(t)}</option>)}
+                          </select>
+                          <select className="app-input !py-1.5 w-28" value={tr.end.match(/^\d{2}:\d{2}$/) ? tr.end : ''} onChange={(e) => updateRow(row.id, { time: makeTimeRange(tr.start.match(/^\d{2}:\d{2}$/) ? tr.start : '', e.target.value) })}>
+                            <option value="">To</option>
+                            {tr.end && !TIME_OPTIONS.includes(tr.end) && <option value={tr.end}>{formatTime12(tr.end)}</option>}
+                            {TIME_OPTIONS.map((t) => <option key={t} value={t}>{formatTime12(t)}</option>)}
+                          </select>
                         </div>
                       </td>
                       <td className="px-2 py-1.5">
