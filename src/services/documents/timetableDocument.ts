@@ -59,7 +59,10 @@ export async function downloadTimetableDocx(timetable: Timetable): Promise<void>
   const { Document, Packer, Paragraph, TextRun, AlignmentType } = docx as any;
   const term = timetable.termType === 'even' ? 'Even' : 'Odd';
   const year = timetable.academicYear || '2026-27';
-  const title = timetable.title?.includes('Timetable for Class Test') ? timetable.title : `Timetable for Class Test-1 (${term} Semester ${year})`;
+  const baseTitle = timetable.title?.includes('Timetable for Class Test')
+    ? timetable.title
+    : `Timetable for Class Test-1 (${term} Semester ${year})`;
+  const title = baseTitle.replace(/\((Odd|Even) Semester/i, `(${term} Semester`);
   const doc = new Document({
     sections: [{
       properties: {},

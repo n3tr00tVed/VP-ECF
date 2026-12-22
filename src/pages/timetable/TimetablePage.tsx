@@ -176,6 +176,50 @@ export function TimetablePage() {
     finally { setBusy(false); }
   }
 
+  async function handleDuplicate() {
+    setBusy(true); setError(null);
+    try {
+      const copy = await saveTimetable({
+        ...draft,
+        id: undefined,
+        title: `${draft.title} (Copy)`,
+        rows: draft.rows.map((r) => ({ ...r, id: newId() })),
+        createdBy: user?.id,
+      });
+      notify.success('Timetable duplicated', copy.title);
+      await refresh(copy.id);
+    } catch (e) { setError(toErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
+
+  function oppositeSemester(sem: number) {
+    const map: Record<number, number> = { 1: 2, 2: 1, 3: 4, 4: 3, 5: 6, 6: 5 };
+    return map[sem] ?? sem;
+  }
+
+  async function handleCreateOppositeCopy() {
+    setBusy(true); setError(null);
+    try {
+      const sem = oppositeSemester(draft.semester);
+      const term = termTypeForSemester(sem);
+      const baseTitle = applyTermToTitle(draft.title || formatTitle, term);
+      const fromFormat = items.find((t) => t.department === draft.department && t.semester === sem && t.classLabel)?.classLabel;
+      const copy = await saveTimetable({
+        ...draft,
+        id: undefined,
+        semester: sem,
+        termType: term,
+        title: baseTitle,
+        classLabel: fromFormat || defaultClassLabel(draft.department, sem),
+        rows: draft.rows.map((r) => ({ ...r, id: newId() })),
+        createdBy: user?.id,
+      });
+      notify.success('Opposite semester timetable created', copy.title);
+      await refresh(copy.id);
+    } catch (e) { setError(toErrorMessage(e)); }
+    finally { setBusy(false); }
+  }
+
   async function handleDownload(kind: 'docx' | 'pdf') {
     try {
       if (kind === 'pdf') await downloadTimetablePdf(draft);
@@ -261,6 +305,12 @@ export function TimetablePage() {
               Upload timetable format
               <input type="file" accept=".docx" multiple className="hidden" onChange={(e) => { const files = Array.from(e.target.files ?? []); e.currentTarget.value=''; if (files.length) void handleUploadFormat(files); }} />
             </label>
+            <Button variant="secondary" onClick={() => void handleDuplicate()} disabled={busy}>
+              Duplicate
+            </Button>
+            <Button variant="secondary" onClick={() => void handleCreateOppositeCopy()} disabled={busy}>
+              Create opposite sem copy
+            </Button>
             <Button variant="secondary" onClick={() => { const n = makeNew(draft.department, draft.semester); setSelectedId(''); setDraft(n); }}>
               <Plus className="h-4 w-4 mr-2" /> New timetable
             </Button>
