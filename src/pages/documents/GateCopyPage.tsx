@@ -35,7 +35,7 @@ function fmtTime(v: string) {
 
 function makeNew(userId?: string): GateCopyConfig {
   const now = new Date().toISOString();
-  return { id: newId(), name: 'Gate Copy', department: '', term: 'WINTER', studentsPerBench: 1, date: '', fromTime: '', toTime: '', createdAt: now, updatedAt: now, createdBy: userId };
+  return { id: newId(), name: 'Gate Copy', department: '', term: 'WINTER', studentsPerBench: 1, date: '', fromTime: '', toTime: '', blocks: [], createdAt: now, updatedAt: now, createdBy: userId };
 }
 
 export function GateCopyPage() {
@@ -115,7 +115,8 @@ export function GateCopyPage() {
     return source.map((cfg) => {
       let rows = buildRows(arrangement, {});
       if (cfg.department) rows = rows.filter((r) => r.className.toUpperCase().startsWith(cfg.department));
-      if (cfg.block) rows = rows.filter((r:any) => r.block === cfg.block);
+      const selectedBlocks = (cfg.blocks && cfg.blocks.length > 0) ? cfg.blocks : (cfg.block ? [cfg.block] : []);
+      if (selectedBlocks.length > 0) rows = rows.filter((r:any) => selectedBlocks.includes(r.block));
       const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : cfg.toTime ? fmtTime(cfg.toTime) : '');
       const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: cfg.courseYear } as any;
       return { rows, meta, cfg };
@@ -195,7 +196,25 @@ export function GateCopyPage() {
               <Select label="Department" value={draft.department} onChange={(e) => updateDraft({ department: e.target.value as any })} options={DEPTS} />
               <Select label="Term" value={draft.term || 'WINTER'} onChange={(e) => updateDraft({ term: e.target.value as any })} options={[{value:'WINTER',label:'Winter'},{value:'SUMMER',label:'Summer'}]} />
               <Select label="Students per bench" value={String(draft.studentsPerBench ?? 1)} onChange={(e) => updateDraft({ studentsPerBench: Number(e.target.value) as 1 | 2 })} options={[{value:'1',label:'1'},{value:'2',label:'2'}]} />
-              <Select label="Block" value={draft.block || ''} onChange={(e) => updateDraft({ block: e.target.value })} options={[{value:'',label:'All blocks'}, ...Array.from(new Set(previewRows.map((r:any)=>r.block).filter(Boolean))).sort().map((v:any)=>({value:v,label:v}))]} />
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Blocks</label>
+                <div className="max-h-32 overflow-auto rounded-md border border-slate-300 p-2 space-y-1 bg-white">
+                  {Array.from(new Set(previewRows.map((r:any)=>r.block).filter(Boolean))).sort().map((b:any) => {
+                    const checked = (draft.blocks || []).includes(String(b));
+                    return (
+                      <label key={String(b)} className="flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" checked={checked} onChange={(e) => {
+                          const cur = new Set(draft.blocks || []);
+                          if (e.target.checked) cur.add(String(b)); else cur.delete(String(b));
+                          updateDraft({ blocks: Array.from(cur) } as any);
+                        }} />
+                        <span>{String(b)}</span>
+                      </label>
+                    );
+                  })}
+                  {Array.from(new Set(previewRows.map((r:any)=>r.block).filter(Boolean))).length === 0 && <div className="text-xs text-slate-500">No blocks found</div>}
+                </div>
+              </div>
               {Number(draft.studentsPerBench ?? 1) === 2 && (
                 <Select label="Course & Year (combined)" value={draft.courseYear || ''} onChange={(e) => updateDraft({ courseYear: e.target.value })} options={[{value:'',label:'Auto'}, ...Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort().flatMap((v:any)=>[{value:v,label:v}]), ...(() => {
                   const names = Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort();
