@@ -57,7 +57,6 @@ export function GateCopyPage() {
   const [arrangementInfo, setArrangementInfo] = useState<string>('');
   const [allRooms, setAllRooms] = useState<any[]>([]);
   const [roomPickerOpen, setRoomPickerOpen] = useState(false);
-  const [blockPickerOpen, setBlockPickerOpen] = useState(false);
 
   async function refresh(selectId?: string) {
     setLoading(true);
@@ -218,10 +217,6 @@ export function GateCopyPage() {
                 {roomPickerOpen && (
                   <div className="absolute z-20 mt-1 w-full max-h-48 overflow-auto rounded-md border border-slate-200 bg-white p-2 shadow-lg space-y-1">
                     {allRooms
-                      .filter((rm:any) => {
-                        const selectedBlocks = (draft.blocks && draft.blocks.length > 0) ? draft.blocks : [];
-                        return selectedBlocks.length === 0 || selectedBlocks.includes(rm.block);
-                      })
                       .sort((a:any,b:any)=>String(a.roomNumber||a.name).localeCompare(String(b.roomNumber||b.name)))
                       .map((rm:any) => {
                         const name = rm.roomNumber || rm.name || rm.id;
@@ -238,30 +233,6 @@ export function GateCopyPage() {
                         );
                       })}
                     {allRooms.length === 0 && <div className="text-xs text-slate-500">No rooms found</div>}
-                  </div>
-                )}
-              </div>
-              <div className="relative">
-                <label className="mb-1 block text-sm font-medium text-slate-700">Blocks</label>
-                <button type="button" className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-700" onClick={() => setBlockPickerOpen((v)=>!v)}>
-                  {(draft.blocks && draft.blocks.length > 0) ? draft.blocks.join(', ') : 'Select blocks'}
-                </button>
-                {blockPickerOpen && (
-                  <div className="absolute z-20 mt-1 w-full max-h-48 overflow-auto rounded-md border border-slate-200 bg-white p-2 shadow-lg space-y-1">
-                    {Array.from(new Set(previewRows.map((r:any)=>r.block).filter(Boolean))).sort().map((b:any) => {
-                      const checked = (draft.blocks || []).includes(String(b));
-                      return (
-                        <label key={String(b)} className="flex items-center gap-2 text-sm text-slate-700">
-                          <input type="checkbox" checked={checked} onChange={(e) => {
-                            const cur = new Set(draft.blocks || []);
-                            if (e.target.checked) cur.add(String(b)); else cur.delete(String(b));
-                            updateDraft({ blocks: Array.from(cur) } as any);
-                          }} />
-                          <span>{String(b)}</span>
-                        </label>
-                      );
-                    })}
-                    {Array.from(new Set(previewRows.map((r:any)=>r.block).filter(Boolean))).length === 0 && <div className="text-xs text-slate-500">No blocks found</div>}
                   </div>
                 )}
               </div>
