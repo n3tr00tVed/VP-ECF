@@ -47,6 +47,9 @@ export function GateCopyPage() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [previewRows, setPreviewRows] = useState<any[]>([]);
+  const [previewDept, setPreviewDept] = useState('');
+  const [previewRoom, setPreviewRoom] = useState('');
+  const [previewClass, setPreviewClass] = useState('');
 
   async function refresh(selectId?: string) {
     setLoading(true);
@@ -190,38 +193,51 @@ export function GateCopyPage() {
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="Student Seating Preview" description={`Sequential seating preview (${previewRows.length} students). Students per bench: ${Math.max(1, ...previewRows.map((r:any)=>Number(r.seat)||1))} (1 or 2)`} />
-        <CardBody>
-          {previewRows.length === 0 ? (
-            <EmptyState title="No seating arrangement found" description="Generate/save seating arrangement for this exam first." />
-          ) : (
-            <div className="overflow-auto rounded-lg border border-slate-200">
-              <table className="min-w-full text-sm">
-                <thead className="bg-slate-50">
-                  <tr>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600">Room</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600">Bench</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600">Seat</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600">Roll No</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600">Student Name</th>
-                    <th className="px-3 py-2 text-left font-medium text-slate-600">Class</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {previewRows.slice(0, 500).map((r, i) => (
-                    <tr key={`${r.roomId}-${r.bench}-${r.seat}-${i}`} className="border-t border-slate-100">
-                      <td className="px-3 py-2">{r.room}</td>
-                      <td className="px-3 py-2">{r.bench}</td>
-                      <td className="px-3 py-2">{r.seat}</td>
-                      <td className="px-3 py-2">{r.registerNumber}</td>
-                      <td className="px-3 py-2">{r.studentName}</td>
-                      <td className="px-3 py-2">{r.className}</td>
+        <CardHeader title="Student Seating Preview" description={`Sequential seating preview. Students per bench: ${Math.max(1, ...previewRows.map((r:any)=>Number(r.seat)||1))} (1 or 2)`} />
+        <CardBody className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <Select label="Department" value={previewDept} onChange={(e) => setPreviewDept(e.target.value)} options={[{value:'',label:'All departments'},{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'TE',label:'TE'}]} />
+            <Select label="Room" value={previewRoom} onChange={(e) => setPreviewRoom(e.target.value)} options={[{value:'',label:'All rooms'}, ...Array.from(new Set(previewRows.map((r:any)=>r.room).filter(Boolean))).sort().map((v:any)=>({value:v,label:v}))]} />
+            <Select label="Class" value={previewClass} onChange={(e) => setPreviewClass(e.target.value)} options={[{value:'',label:'All classes'}, ...Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort().map((v:any)=>({value:v,label:v}))]} />
+          </div>
+          {(() => {
+            const filtered = previewRows.filter((r:any) => {
+              if (previewDept && !String(r.className||'').toUpperCase().startsWith(previewDept)) return false;
+              if (previewRoom && r.room !== previewRoom) return false;
+              if (previewClass && r.className !== previewClass) return false;
+              return true;
+            });
+            if (previewRows.length === 0) return <EmptyState title="No seating arrangement found" description="Generate/save seating arrangement for this exam first." />;
+            return (
+              <div className="overflow-auto rounded-lg border border-slate-200">
+                <div className="px-3 py-2 text-xs text-slate-500 border-b bg-slate-50">Showing {filtered.length} of {previewRows.length} students</div>
+                <table className="min-w-full text-sm">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Room</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Bench</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Seat</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Roll No</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Student Name</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Class</th>
                     </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+                  </thead>
+                  <tbody>
+                    {filtered.slice(0, 500).map((r:any, i:number) => (
+                      <tr key={`${r.roomId}-${r.bench}-${r.seat}-${i}`} className="border-t border-slate-100">
+                        <td className="px-3 py-2">{r.room}</td>
+                        <td className="px-3 py-2">{r.bench}</td>
+                        <td className="px-3 py-2">{r.seat}</td>
+                        <td className="px-3 py-2">{r.registerNumber}</td>
+                        <td className="px-3 py-2">{r.studentName}</td>
+                        <td className="px-3 py-2">{r.className}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+          })()}
         </CardBody>
       </Card>
     </div>
