@@ -1,0 +1,1 @@
+import{L as e,c as t,l as n}from"./id-axaEcI9t.js";import"./documents-DKi5DArN.js";async function r(t){return(await n(e.SEATING_ARRANGEMENTS,`examSessionId`,t)).sort((e,t)=>t.version-e.version)}async function i(e){return(await r(e))[0]}async function a(n){return t(e.SEATING_ARRANGEMENTS,n)}export{i as n,a as t};
