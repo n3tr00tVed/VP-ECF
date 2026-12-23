@@ -173,7 +173,7 @@ export function GateCopyPage() {
         actions={
           <div className="flex flex-wrap gap-2">
             <Link to="/templates?type=gate_copy"><Button variant="outline" size="sm">Upload Gate Copy format</Button></Link>
-            <Link to="/templates?type=student_dataset"><Button variant="outline" size="sm">Upload Student Dataset</Button></Link>
+            <Link to="/templates?type=student_dataset"><Button variant="outline" size="sm">Upload Student Database</Button></Link>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => void downloadCombined()}><Download className="h-4 w-4 mr-2" />Download combined (all saved)</Button>
           </div>
         }
@@ -226,7 +226,7 @@ export function GateCopyPage() {
           <CardBody className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Select label="Template" value={templateId} onChange={(e) => setTemplateId(e.target.value)} options={[{value:'',label:'Default template'}, ...templates.map((t:any)=>({value:t.id,label:t.name || t.sourceFileName || t.id}))]} />
-              <Select label="Student Dataset" value={(draft as any).studentDatasetTemplateId || ''} onChange={(e) => updateDraft({ ...( { studentDatasetTemplateId: e.target.value } as any) })} options={[{value:'',label:'Select student dataset'}, ...studentDatasets.map((t:any)=>({value:t.id,label:t.name || t.sourceFileName || t.id}))]} />
+              <Select label="Student Database" value={(draft as any).studentDatasetTemplateId || ''} onChange={(e) => updateDraft({ ...( { studentDatasetTemplateId: e.target.value } as any) })} options={[{value:'',label:'Select student database'}, ...studentDatasets.map((t:any)=>({value:t.id,label:t.name || t.sourceFileName || t.id}))]} />
               <Input label="Name" value={draft.name} onChange={(e) => updateDraft({ name: e.target.value })} />
               <Select label="Department" value={draft.department} onChange={(e) => updateDraft({ department: e.target.value as any })} options={DEPTS} />
               <Select label="Term" value={draft.term || 'WINTER'} onChange={(e) => updateDraft({ term: e.target.value as any })} options={[{value:'WINTER',label:'Winter'},{value:'SUMMER',label:'Summer'}]} />

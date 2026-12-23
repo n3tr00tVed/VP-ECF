@@ -40,7 +40,7 @@ export const DOCUMENT_TYPE_LABELS: Record<DocumentType, string> = {
   attendance_sheet: 'Attendance Sheet',
   question_paper: 'Question Paper',
   supervision_chart: 'Supervision Chart',
-  student_dataset: 'Student Dataset',
+  student_dataset: 'Student Database',
   source_file: 'Uploaded Source File',
 };
 
