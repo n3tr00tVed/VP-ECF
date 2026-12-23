@@ -69,6 +69,7 @@ const FILTER_CONFIG: Record<DocumentType, FilterConfig> = {
   // Supervision charts are generated from the Supervision module, not the document
   // builder; this entry exists only to keep the record exhaustive.
   supervision_chart: { block: false, room: false, className: false, rollRange: false },
+  student_dataset: { block: false, room: false, className: false, rollRange: false },
   source_file: { block: false, room: false, className: false, rollRange: false },
 };
 

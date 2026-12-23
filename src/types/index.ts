@@ -316,6 +316,7 @@ export type DocumentType =
   | 'attendance_sheet'
   | 'question_paper'
   | 'supervision_chart'
+  | 'student_dataset'
   | 'source_file';
 
 export type DocumentFormat = 'pdf' | 'docx' | 'xlsx' | 'html';

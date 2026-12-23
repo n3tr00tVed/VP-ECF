@@ -160,6 +160,7 @@ const PROVISIONAL_TABLES: Record<DocumentType, (rows: RowContext[]) => Provision
       row.className,
     ]),
   }),
+  student_dataset: listTable,
   source_file: listTable,
 };
 
