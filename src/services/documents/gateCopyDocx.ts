@@ -30,7 +30,7 @@ function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
   return [...map.values()];
 }
 
-function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, number>, courseYearOverride?: string, forceSeatsPerBench?: number) {
+export function summarizeGateCopyRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, number>, courseYearOverride?: string, forceSeatsPerBench?: number) {
   // group by room+class first
   const byRoomClass = new Map<string, { room: string; roomId: string; className: string; rolls: string[]; benches: Set<number>; min: string; max: string }>();
   for (const r of rows) {
@@ -198,7 +198,7 @@ export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[
   // clear body
   Array.from(body.childNodes).forEach((n) => body.removeChild(n));
 
-  function fillElements(els: Element[], g: Group, summary: ReturnType<typeof summarizeRows>) {
+  function fillElements(els: Element[], g: Group, summary: ReturnType<typeof summarizeGateCopyRows>) {
     for (const el of els) {
       if (el.localName === 'p') {
         const txt = getText(el, W).trim();
@@ -261,7 +261,7 @@ export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[
   let lastDept = '';
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi]!;
-    const summary = summarizeRows(g.rows, seatsPerBenchByRoom, g.courseYear, g.studentsPerBench);
+    const summary = summarizeGateCopyRows(g.rows, seatsPerBenchByRoom, g.courseYear, g.studentsPerBench);
     const needHeader = gi === 0 || g.department !== lastDept;
     const block: Element[] = [];
     if (needHeader) block.push(...headerTemplate.map((el) => el.cloneNode(true) as Element));

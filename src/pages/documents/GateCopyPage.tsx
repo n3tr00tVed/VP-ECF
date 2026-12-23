@@ -11,7 +11,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { getLatestArrangement } from '@/services/repositories/seating';
 import { buildRows } from '@/services/documents/context';
-import { buildCombinedGateCopyDocx } from '@/services/documents/gateCopyDocx';
+import { buildCombinedGateCopyDocx, summarizeGateCopyRows } from '@/services/documents/gateCopyDocx';
 import { notify } from '@/stores/useUIStore';
 import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
@@ -274,7 +274,7 @@ export function GateCopyPage() {
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="Student Seating Preview" description={`Sequential seating preview. Students per bench: ${Math.max(1, ...previewRows.map((r:any)=>Number(r.seat)||1))} (1 or 2)`} />
+        <CardHeader title="Seating Preview (Gate Copy format)" description={`Preview uses selected format: ${Number(draft.studentsPerBench ?? 1) === 2 ? '2 students/bench (combined ranges)' : '1 student/bench (separate rows)'}`} />
         <CardBody className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-3">
             <Select label="Department" value={previewDept} onChange={(e) => setPreviewDept(e.target.value)} options={[{value:'',label:'All departments'},{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'TE',label:'TE'}]} />
@@ -289,29 +289,26 @@ export function GateCopyPage() {
               return true;
             });
             if (previewRows.length === 0) return <EmptyState title="No seating arrangement found" description="Generate/save seating arrangement for this exam first." />;
+            const formatted = summarizeGateCopyRows(filtered as any, {}, draft.courseYear, Number(draft.studentsPerBench ?? 1) as any);
             return (
               <div className="overflow-auto rounded-lg border border-slate-200">
-                <div className="px-3 py-2 text-xs text-slate-500 border-b bg-slate-50">Showing {filtered.length} of {previewRows.length} students</div>
+                <div className="px-3 py-2 text-xs text-slate-500 border-b bg-slate-50">Showing {formatted.length} row(s) · {filtered.length} students</div>
                 <table className="min-w-full text-sm">
                   <thead className="bg-slate-50">
                     <tr>
                       <th className="px-3 py-2 text-left font-medium text-slate-600">Room</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Bench</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Seat</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Roll No</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Student Name</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Class</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Course &amp; Year</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Seat Range</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Total</th>
                     </tr>
                   </thead>
                   <tbody>
-                    {filtered.slice(0, 500).map((r:any, i:number) => (
-                      <tr key={`${r.roomId}-${r.bench}-${r.seat}-${i}`} className="border-t border-slate-100">
+                    {formatted.map((r:any, i:number) => (
+                      <tr key={`${r.room}-${i}`} className="border-t border-slate-100">
                         <td className="px-3 py-2">{r.room}</td>
-                        <td className="px-3 py-2">{r.bench}</td>
-                        <td className="px-3 py-2">{r.seat}</td>
-                        <td className="px-3 py-2">{r.registerNumber}</td>
-                        <td className="px-3 py-2">{r.studentName}</td>
-                        <td className="px-3 py-2">{r.className || r.division || '-'}</td>
+                        <td className="px-3 py-2">{r.className || '-'}</td>
+                        <td className="px-3 py-2 whitespace-pre-line">{r.seatRange}</td>
+                        <td className="px-3 py-2">{r.total}</td>
                       </tr>
                     ))}
                   </tbody>
