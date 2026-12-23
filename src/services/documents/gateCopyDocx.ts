@@ -28,24 +28,40 @@ function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
 }
 
 function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, number>) {
-  const map = new Map<string, { room: string; roomId: string; className: string; rolls: string[]; benches: Set<number>; min: string; max: string }>();
+  // group by room+class first
+  const byRoomClass = new Map<string, { room: string; roomId: string; className: string; rolls: string[]; benches: Set<number>; min: string; max: string }>();
   for (const r of rows) {
     const key = `${r.room}__${r.className}`;
     const roll = r.registerNumber || String(r.seat);
-    let g = map.get(key);
-    if (!g) { g = { room: r.room, roomId: r.roomId, className: r.className, rolls: [], benches: new Set<number>(), min: roll, max: roll }; map.set(key, g); }
+    let g = byRoomClass.get(key);
+    if (!g) { g = { room: r.room, roomId: r.roomId, className: r.className, rolls: [], benches: new Set<number>(), min: roll, max: roll }; byRoomClass.set(key, g); }
     g.rolls.push(roll);
     g.benches.add(r.bench);
     if (naturalCompare(roll, g.min) < 0) g.min = roll;
     if (naturalCompare(roll, g.max) > 0) g.max = roll;
   }
-  return [...map.values()].map((g) => {
+
+  // then combine classes that share the same room into one row (stacked lines)
+  const byRoom = new Map<string, { room: string; roomId: string; entries: Array<{ className: string; seatRange: string; total: number }> }>();
+  for (const g of byRoomClass.values()) {
     const seatsPerBench = seatsPerBenchByRoom[g.roomId] ?? Math.max(1, Math.ceil(g.rolls.length / Math.max(1, g.benches.size)));
+    const entry = { className: g.className, seatRange: g.min === g.max ? g.min : `${g.min} to ${g.max}`, total: g.benches.size * seatsPerBench };
+    const roomKey = g.room;
+    let rg = byRoom.get(roomKey);
+    if (!rg) { rg = { room: g.room, roomId: g.roomId, entries: [] }; byRoom.set(roomKey, rg); }
+    rg.entries.push(entry);
+  }
+
+  return [...byRoom.values()].map((rg) => {
+    if (rg.entries.length === 1) {
+      const e = rg.entries[0]!;
+      return { room: rg.room, className: e.className, seatRange: e.seatRange, total: String(e.total) };
+    }
     return {
-      room: g.room,
-      className: g.className,
-      seatRange: g.min === g.max ? g.min : `${g.min} to ${g.max}`,
-      total: g.benches.size * seatsPerBench,
+      room: rg.room,
+      className: rg.entries.map((e) => e.className).join('\n'),
+      seatRange: rg.entries.map((e, i) => i < rg.entries.length - 1 ? `${e.seatRange}, &` : e.seatRange).join('\n'),
+      total: rg.entries.map((e) => String(e.total)).join('\n'),
     };
   });
 }
@@ -77,13 +93,17 @@ function setCellText(cell: Element, text: string, W: string) {
   const runs = Array.from(p.getElementsByTagNameNS(W, 'r'));
   const rPr = runs[0]?.getElementsByTagNameNS(W, 'rPr')[0]?.cloneNode(true) ?? null;
   runs.forEach((r) => r.parentNode?.removeChild(r));
-  const r = doc.createElementNS(W, 'w:r');
-  if (rPr) r.appendChild(rPr);
-  const t = doc.createElementNS(W, 'w:t');
-  if (/^\s|\s$/.test(text)) t.setAttribute('xml:space', 'preserve');
-  t.textContent = text;
-  r.appendChild(t);
-  p.appendChild(r);
+  const parts = String(text ?? '').split('\n');
+  parts.forEach((part, i) => {
+    const r = doc.createElementNS(W, 'w:r');
+    if (rPr) r.appendChild(rPr.cloneNode(true));
+    if (i > 0) r.appendChild(doc.createElementNS(W, 'w:br'));
+    const t = doc.createElementNS(W, 'w:t');
+    if (/^\s|\s$/.test(part)) t.setAttribute('xml:space', 'preserve');
+    t.textContent = part;
+    r.appendChild(t);
+    p.appendChild(r);
+  });
 }
 
 function getText(el: Element, W: string) {
