@@ -52,17 +52,17 @@ function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, n
     rg.entries.push(entry);
   }
 
-  return [...byRoom.values()].map((rg) => {
-    if (rg.entries.length === 1) {
-      const e = rg.entries[0]!;
-      return { room: rg.room, className: e.className, seatRange: e.seatRange, total: String(e.total) };
+  return [...byRoom.values()].flatMap((rg) => {
+    const seatsPerBench = seatsPerBenchByRoom[rg.roomId] ?? 1;
+    if (rg.entries.length === 1 || seatsPerBench <= 1) {
+      return rg.entries.map((e) => ({ room: rg.room, className: e.className, seatRange: e.seatRange, total: String(e.total) }));
     }
-    return {
+    return [{
       room: rg.room,
       className: rg.entries.map((e) => e.className).join('\n'),
       seatRange: rg.entries.map((e, i) => i < rg.entries.length - 1 ? `${e.seatRange}, &` : e.seatRange).join('\n'),
       total: rg.entries.map((e) => String(e.total)).join('\n'),
-    };
+    }];
   });
 }
 
