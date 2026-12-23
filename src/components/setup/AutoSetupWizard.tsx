@@ -154,6 +154,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
   });
 
   const [examName, setExamName] = useState('New Examination');
+  const [examTerm, setExamTerm] = useState<'WINTER' | 'SUMMER'>('WINTER');
   const [examDate, setExamDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [session, setSession] = useState<'morning' | 'afternoon'>('morning');
   const [department, setDepartment] = useState('');
@@ -827,7 +828,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
 
       // 4. Examination.
       const exam = await createExamSession({
-        name: examName.trim() || 'New Examination',
+        name: `${examTerm} - ${(academicYear || new Date().getFullYear().toString()).match(/(20\d{2})/)?.[1] || ''} EXAMINATION`.trim(),
         academicYear,
         semester,
         examType: 'internal',
@@ -1914,6 +1915,7 @@ export function AutoSetupWizard({ open, onClose, onCompleted }: Props) {
         {step === 'exam' && (
           <div className="grid grid-cols-2 gap-3">
             <Input label="Exam name" value={examName} onChange={(e) => setExamName(e.target.value)} />
+            <Select label="Term" value={examTerm} onChange={(e) => setExamTerm(e.target.value as any)} options={[{value:'WINTER',label:'Winter'},{value:'SUMMER',label:'Summer'}]} />
             <Input label="Date" type="date" value={examDate} onChange={(e) => setExamDate(e.target.value)} />
             <Select label="Session" value={session} onChange={(e) => setSession(e.target.value as any)} options={[
               { value: 'morning', label: 'Morning' },
