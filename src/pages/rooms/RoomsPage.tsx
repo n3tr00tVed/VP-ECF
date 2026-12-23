@@ -495,12 +495,22 @@ export function RoomsPage() {
           : row.assignedClass
             ? [row.assignedClass]
             : [];
-        if (list.length === 0) return <span className="text-slate-400">—</span>;
         return (
-          <div className="flex flex-wrap gap-1">
-            {list.map((className) => (
-              <Badge key={className} tone="primary">{className}</Badge>
-            ))}
+          <div className="flex items-center gap-2">
+            <input type="checkbox" checked={row.isActive} onChange={async () => {
+              try {
+                await updateRoom(row.id, { isActive: !row.isActive });
+                roomsState.reload();
+                notify.success(row.isActive ? 'Room deactivated' : 'Room activated');
+              } catch (e) { notify.error('Could not update room', toErrorMessage(e)); }
+            }} title={row.isActive ? 'Deactivate room' : 'Activate room'} />
+            {list.length === 0 ? <span className="text-slate-400">—</span> : (
+              <div className="flex flex-wrap gap-1">
+                {list.map((className) => (
+                  <Badge key={className} tone="primary">{className}</Badge>
+                ))}
+              </div>
+            )}
           </div>
         );
       },
