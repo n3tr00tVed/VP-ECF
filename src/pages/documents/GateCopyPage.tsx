@@ -148,6 +148,7 @@ export function GateCopyPage() {
         actions={
           <div className="flex flex-wrap gap-2">
             <Link to="/templates?type=gate_copy"><Button variant="outline" size="sm">Upload Gate Copy format</Button></Link>
+            <Link to="/templates?type=student_dataset"><Button variant="outline" size="sm">Upload Student Dataset</Button></Link>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => void downloadCombined()}><Download className="h-4 w-4 mr-2" />Download combined (all saved)</Button>
           </div>
         }
@@ -242,7 +243,7 @@ export function GateCopyPage() {
                         <td className="px-3 py-2">{r.seat}</td>
                         <td className="px-3 py-2">{r.registerNumber}</td>
                         <td className="px-3 py-2">{r.studentName}</td>
-                        <td className="px-3 py-2">{r.className}</td>
+                        <td className="px-3 py-2">{r.className || r.division || '-'}</td>
                       </tr>
                     ))}
                   </tbody>
