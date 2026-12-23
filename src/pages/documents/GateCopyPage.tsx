@@ -122,7 +122,7 @@ export function GateCopyPage() {
       if (selectedBlocks.length > 0) rows = rows.filter((r:any) => selectedBlocks.includes(r.block));
       if ((cfg as any).room) rows = rows.filter((r:any) => r.room === (cfg as any).room);
       const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : cfg.toTime ? fmtTime(cfg.toTime) : '');
-      const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: cfg.courseYear } as any;
+      const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: cfg.courseYear, studentsPerBench: cfg.studentsPerBench } as any;
       return { rows, meta, cfg };
     }).filter((x) => x.rows.length > 0);
   }
