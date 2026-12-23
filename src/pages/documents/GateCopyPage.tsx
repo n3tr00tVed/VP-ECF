@@ -34,7 +34,7 @@ function fmtTime(v: string) {
 
 function makeNew(userId?: string): GateCopyConfig {
   const now = new Date().toISOString();
-  return { id: newId(), name: 'Gate Copy', department: '', date: '', fromTime: '', toTime: '', createdAt: now, updatedAt: now, createdBy: userId };
+  return { id: newId(), name: 'Gate Copy', department: '', term: 'WINTER', date: '', fromTime: '', toTime: '', createdAt: now, updatedAt: now, createdBy: userId };
 }
 
 export function GateCopyPage() {
@@ -105,7 +105,7 @@ export function GateCopyPage() {
       let rows = buildRows(arrangement, {});
       if (cfg.department) rows = rows.filter((r) => r.className.toUpperCase().startsWith(cfg.department));
       const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : cfg.toTime ? fmtTime(cfg.toTime) : '');
-      const meta = { exam: { ...exam, date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy' };
+      const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy' };
       return { rows, meta, cfg };
     }).filter((x) => x.rows.length > 0);
   }
@@ -179,6 +179,7 @@ export function GateCopyPage() {
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Input label="Name" value={draft.name} onChange={(e) => updateDraft({ name: e.target.value })} />
               <Select label="Department" value={draft.department} onChange={(e) => updateDraft({ department: e.target.value as any })} options={DEPTS} />
+              <Select label="Term" value={draft.term || 'WINTER'} onChange={(e) => updateDraft({ term: e.target.value as any })} options={[{value:'WINTER',label:'Winter'},{value:'SUMMER',label:'Summer'}]} />
               <Input label="Date" type="date" value={draft.date} onChange={(e) => updateDraft({ date: e.target.value })} />
               <Input label="From" type="time" value={draft.fromTime} onChange={(e) => updateDraft({ fromTime: e.target.value })} />
               <Input label="To" type="time" value={draft.toTime} onChange={(e) => updateDraft({ toTime: e.target.value })} />

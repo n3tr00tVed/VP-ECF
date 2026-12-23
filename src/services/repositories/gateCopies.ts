@@ -20,6 +20,7 @@ export async function saveGateCopyConfig(
     id: input.id ?? newId(),
     name: (input.name || '').trim() || 'Gate Copy',
     department: input.department,
+    term: input.term ?? existing?.term ?? 'WINTER',
     date: input.date || '',
     fromTime: input.fromTime || '',
     toTime: input.toTime || '',

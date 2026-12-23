@@ -6,7 +6,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore';
 import { getRoomsByIds } from '@/services/repositories/rooms';
 import { resolveTemplate } from '@/services/repositories/templates';
 
-type Group = { department: string; date: string; time: string; rows: RowContext[] };
+type Group = { department: string; date: string; time: string; term: string; rows: RowContext[] };
 
 function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
   const map = new Map<string, Group>();
@@ -19,9 +19,10 @@ function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
       : session || '';
   for (const row of rows) {
     const dept = row.className?.match(/^([A-Za-z]+)/)?.[1]?.toUpperCase() || (meta.exam as any).department || '—';
-    const key = `${dept}__${date}__${time}`;
+    const term = /SUMMER/i.test(String(meta.exam.name || '')) ? 'SUMMER' : 'WINTER';
+    const key = `${dept}__${date}__${time}__${term}`;
     let g = map.get(key);
-    if (!g) { g = { department: dept, date, time, rows: [] }; map.set(key, g); }
+    if (!g) { g = { department: dept, date, time, term, rows: [] }; map.set(key, g); }
     g.rows.push(row);
   }
   return [...map.values()];
@@ -181,9 +182,13 @@ export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[
       if (el.localName === 'p') {
         const txt = getText(el, W).trim();
         if (/WINTER|EXAMINATION|SUMMER/i.test(txt) && /EXAM|TEST/i.test(txt) && txt !== 'SEATING ARRANGEMENT') {
-          // Keep template title style but replace academic year/year with settings year
-          let replaced = txt.replace(/20\d{2}\s*-\s*20\d{2}/g, ay).replace(/20\d{2}-\d{2}/g, ay);
-          if (replaced === txt) replaced = txt.replace(/20\d{2}/g, yr);
+          // Keep template title style but replace term + academic year/year with settings year
+          const term = g.term || 'WINTER';
+          let replaced = txt.replace(/WINTER|SUMMER/ig, term);
+          replaced = replaced.replace(/20\d{2}\s*-\s*20\d{2}/g, ay).replace(/20\d{2}-\d{2}/g, ay);
+          if (!/20\d{2}\s*-\s*20\d{2}/.test(txt) && !/20\d{2}-\d{2}/.test(txt)) {
+            replaced = replaced.replace(/20\d{2}/g, yr);
+          }
           setParagraphText(el, W, replaced);
         } else if (/VP\s*EXAM\s*CELL/i.test(txt)) {
           let replaced = txt.replace(/20\d{2}\s*-\s*20\d{2}/g, ay).replace(/20\d{2}-\d{2}/g, ay);

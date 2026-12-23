@@ -778,6 +778,7 @@ export interface GateCopyConfig {
   id: string;
   name: string;
   department: '' | 'IF' | 'CO' | 'TE';
+  term?: 'WINTER' | 'SUMMER';
   date: string;
   fromTime: string;
   toTime: string;
