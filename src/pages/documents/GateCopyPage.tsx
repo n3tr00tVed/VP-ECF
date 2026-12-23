@@ -46,6 +46,7 @@ export function GateCopyPage() {
   const [draft, setDraft] = useState<GateCopyConfig>(makeNew(user?.id));
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [previewRows, setPreviewRows] = useState<any[]>([]);
 
   async function refresh(selectId?: string) {
     setLoading(true);
@@ -60,6 +61,18 @@ export function GateCopyPage() {
   }
 
   useEffect(() => { void refresh(); }, []);
+
+  useEffect(() => {
+    (async () => {
+      if (!exam) { setPreviewRows([]); return; }
+      try {
+        const arrangement = await getLatestArrangement(exam.id);
+        if (!arrangement) { setPreviewRows([]); return; }
+        const rows = buildRows(arrangement, {});
+        setPreviewRows(rows);
+      } catch { setPreviewRows([]); }
+    })();
+  }, [exam?.id]);
 
   function updateDraft(patch: Partial<GateCopyConfig>) { setDraft((prev) => ({ ...prev, ...patch })); }
 
@@ -176,7 +189,41 @@ export function GateCopyPage() {
         </Card>
       </div>
 
-
+      <Card className="mt-6">
+        <CardHeader title="Student Seating Preview" description={`Sequential seating preview (${previewRows.length} students).`} />
+        <CardBody>
+          {previewRows.length === 0 ? (
+            <EmptyState title="No seating arrangement found" description="Generate/save seating arrangement for this exam first." />
+          ) : (
+            <div className="overflow-auto rounded-lg border border-slate-200">
+              <table className="min-w-full text-sm">
+                <thead className="bg-slate-50">
+                  <tr>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Room</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Bench</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Seat</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Roll No</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Student Name</th>
+                    <th className="px-3 py-2 text-left font-medium text-slate-600">Class</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {previewRows.slice(0, 500).map((r, i) => (
+                    <tr key={`${r.roomId}-${r.bench}-${r.seat}-${i}`} className="border-t border-slate-100">
+                      <td className="px-3 py-2">{r.room}</td>
+                      <td className="px-3 py-2">{r.bench}</td>
+                      <td className="px-3 py-2">{r.seat}</td>
+                      <td className="px-3 py-2">{r.registerNumber}</td>
+                      <td className="px-3 py-2">{r.studentName}</td>
+                      <td className="px-3 py-2">{r.className}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </CardBody>
+      </Card>
     </div>
   );
 }
