@@ -36,7 +36,6 @@ const PRIMARY: NavItem[] = [
 
 const MANAGEMENT: NavItem[] = [
   { to: '/examinations', label: 'Examinations', icon: <GraduationCap className="h-5 w-5" /> },
-  { to: '/seating-setup', label: 'Seating Setup', icon: <LayoutDashboard className="h-5 w-5" /> },
   { to: '/rooms', label: 'Blocks & Rooms', icon: <LayoutDashboard className="h-5 w-5" /> },
   { to: '/students', label: 'Students', icon: <Users className="h-5 w-5" /> },
   { to: '/q-bank', label: 'Q-Bank', icon: <FileQuestion className="h-5 w-5" /> },

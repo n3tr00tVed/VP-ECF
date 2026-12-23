@@ -26,6 +26,7 @@ export async function saveGateCopyConfig(
     block: (input.block || '').trim() || undefined,
     blocks: Array.isArray((input as any).blocks) ? (input as any).blocks.filter(Boolean) : undefined,
     room: ((input as any).room || '').trim() || undefined,
+    rooms: Array.isArray((input as any).rooms) ? (input as any).rooms.filter(Boolean) : undefined,
     date: input.date || '',
     fromTime: input.fromTime || '',
     toTime: input.toTime || '',

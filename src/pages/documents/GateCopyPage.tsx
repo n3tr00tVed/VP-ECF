@@ -18,6 +18,7 @@ import { newId } from '@/utils/id';
 import type { GateCopyConfig } from '@/types';
 import { listGateCopyConfigs, saveGateCopyConfig, deleteGateCopyConfig } from '@/services/repositories/gateCopies';
 import { listTemplates } from '@/services/repositories/templates';
+import { listRooms } from '@/services/repositories/rooms';
 
 const DEPTS = [
   { value: '', label: 'All departments' },
@@ -54,6 +55,8 @@ export function GateCopyPage() {
   const [templates, setTemplates] = useState<any[]>([]);
   const [templateId, setTemplateId] = useState('');
   const [arrangementInfo, setArrangementInfo] = useState<string>('');
+  const [allRooms, setAllRooms] = useState<any[]>([]);
+  const [roomPickerOpen, setRoomPickerOpen] = useState(false);
   const [blockPickerOpen, setBlockPickerOpen] = useState(false);
 
   async function refresh(selectId?: string) {
@@ -71,9 +74,10 @@ export function GateCopyPage() {
   useEffect(() => { void refresh(); }, []);
   useEffect(() => { (async () => {
     try {
-      const [a,b] = await Promise.all([listTemplates('gate_copy' as any), listTemplates('seating_chart' as any)]);
+      const [a,b,rooms] = await Promise.all([listTemplates('gate_copy' as any), listTemplates('seating_chart' as any), listRooms()]);
       const all = [...a, ...b].filter((t:any)=>t && !t.isProvisional && t.sourceFormat==='docx');
       setTemplates(all);
+      setAllRooms(rooms as any[]);
       if (!templateId && all.length>0) { const def = all.find((t:any)=>t.isDefault) || all[0]; setTemplateId(def.id); }
     } catch {}
   })(); }, []);
@@ -120,7 +124,8 @@ export function GateCopyPage() {
       if (cfg.department) rows = rows.filter((r) => r.className.toUpperCase().startsWith(cfg.department));
       const selectedBlocks = (cfg.blocks && cfg.blocks.length > 0) ? cfg.blocks : (cfg.block ? [cfg.block] : []);
       if (selectedBlocks.length > 0) rows = rows.filter((r:any) => selectedBlocks.includes(r.block));
-      if ((cfg as any).room) rows = rows.filter((r:any) => r.room === (cfg as any).room);
+      const selectedRooms = ((cfg as any).rooms && (cfg as any).rooms.length > 0) ? (cfg as any).rooms : ((cfg as any).room ? [(cfg as any).room] : []);
+      if (selectedRooms.length > 0) rows = rows.filter((r:any) => selectedRooms.includes(r.room) || selectedRooms.includes(r.roomId));
       const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : cfg.toTime ? fmtTime(cfg.toTime) : '');
       const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: cfg.courseYear, studentsPerBench: cfg.studentsPerBench } as any;
       return { rows, meta, cfg };
@@ -205,7 +210,37 @@ export function GateCopyPage() {
               <Select label="Department" value={draft.department} onChange={(e) => updateDraft({ department: e.target.value as any })} options={DEPTS} />
               <Select label="Term" value={draft.term || 'WINTER'} onChange={(e) => updateDraft({ term: e.target.value as any })} options={[{value:'WINTER',label:'Winter'},{value:'SUMMER',label:'Summer'}]} />
               <Select label="Students per bench" value={String(draft.studentsPerBench ?? 1)} onChange={(e) => updateDraft({ studentsPerBench: Number(e.target.value) as 1 | 2 })} options={[{value:'1',label:'1'},{value:'2',label:'2'}]} />
-              <Select label="Room" value={(draft as any).room || ''} onChange={(e) => updateDraft({ ...( { room: e.target.value } as any) })} options={[{value:'',label:'All rooms'}, ...Array.from(new Set(previewRows.map((r:any)=>r.room).filter(Boolean))).sort().map((v:any)=>({value:v,label:v}))]} />
+              <div className="relative">
+                <label className="mb-1 block text-sm font-medium text-slate-700">Rooms</label>
+                <button type="button" className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-700" onClick={() => setRoomPickerOpen((v)=>!v)}>
+                  {((draft as any).rooms && (draft as any).rooms.length > 0) ? (draft as any).rooms.join(', ') : 'Select rooms'}
+                </button>
+                {roomPickerOpen && (
+                  <div className="absolute z-20 mt-1 w-full max-h-48 overflow-auto rounded-md border border-slate-200 bg-white p-2 shadow-lg space-y-1">
+                    {allRooms
+                      .filter((rm:any) => {
+                        const selectedBlocks = (draft.blocks && draft.blocks.length > 0) ? draft.blocks : [];
+                        return selectedBlocks.length === 0 || selectedBlocks.includes(rm.block);
+                      })
+                      .sort((a:any,b:any)=>String(a.roomNumber||a.name).localeCompare(String(b.roomNumber||b.name)))
+                      .map((rm:any) => {
+                        const name = rm.roomNumber || rm.name || rm.id;
+                        const checked = (((draft as any).rooms) || []).includes(name);
+                        return (
+                          <label key={rm.id} className="flex items-center gap-2 text-sm text-slate-700">
+                            <input type="checkbox" checked={checked} onChange={(e) => {
+                              const cur = new Set(((draft as any).rooms) || []);
+                              if (e.target.checked) cur.add(name); else cur.delete(name);
+                              updateDraft({ ...( { rooms: Array.from(cur) } as any) });
+                            }} />
+                            <span>{rm.block ? `${rm.block} - ` : ''}{name}</span>
+                          </label>
+                        );
+                      })}
+                    {allRooms.length === 0 && <div className="text-xs text-slate-500">No rooms found</div>}
+                  </div>
+                )}
+              </div>
               <div className="relative">
                 <label className="mb-1 block text-sm font-medium text-slate-700">Blocks</label>
                 <button type="button" className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-700" onClick={() => setBlockPickerOpen((v)=>!v)}>

@@ -12,7 +12,6 @@ const EXACT_TITLES: Record<string, string> = {
   '/examinations': 'Examinations',
   '/rooms': 'Blocks & rooms',
   '/supervision': 'Supervision',
-  '/seating-setup': 'Seating setup',
   '/gate-copy': 'Gate copy',
   '/door-copy': 'Door copy',
   '/attendance': 'Attendance sheet',

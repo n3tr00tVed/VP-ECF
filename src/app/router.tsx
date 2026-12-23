@@ -52,9 +52,6 @@ const SupervisionPage = lazy(() =>
 const GateCopyPage = lazy(() =>
   import('@/pages/documents/GateCopyPage').then(module => ({ default: module.GateCopyPage }))
 );
-const SeatingSetupPage = lazy(() =>
-  import('@/pages/seating/SeatingSetupPage').then(module => ({ default: module.SeatingSetupPage }))
-);
 const DoorCopyPage = lazy(() =>
   import('@/pages/documents/DoorCopyPage').then(module => ({ default: module.DoorCopyPage }))
 );
@@ -131,14 +128,6 @@ export const router = createBrowserRouter(
           element: (
             <RequirePermission permission="rooms.manage">
               <RoomsPage />
-            </RequirePermission>
-          ),
-        },
-        {
-          path: 'seating-setup',
-          element: (
-            <RequirePermission permission="seating.manage">
-              <SeatingSetupPage />
             </RequirePermission>
           ),
         },

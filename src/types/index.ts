@@ -431,6 +431,7 @@ export interface GeneratedDocument {
   /** Filters applied at generation time. */
   block?: string;
   room?: string;
+  rooms?: string[];
   className?: string;
   minRollNo?: string;
   maxRollNo?: string;
@@ -495,6 +496,7 @@ export interface SupervisionAssignment {
   block?: string;
   blocks?: string[];
   room?: string;
+  rooms?: string[];
 }
 
 /**
@@ -787,6 +789,7 @@ export interface GateCopyConfig {
   block?: string;
   blocks?: string[];
   room?: string;
+  rooms?: string[];
   date: string;
   fromTime: string;
   toTime: string;
