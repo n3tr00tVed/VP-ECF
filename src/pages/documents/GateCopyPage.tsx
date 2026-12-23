@@ -53,6 +53,7 @@ export function GateCopyPage() {
   const [previewClass, setPreviewClass] = useState('');
   const [templates, setTemplates] = useState<any[]>([]);
   const [templateId, setTemplateId] = useState('');
+  const [arrangementInfo, setArrangementInfo] = useState<string>('');
   const [blockPickerOpen, setBlockPickerOpen] = useState(false);
 
   async function refresh(selectId?: string) {
@@ -79,13 +80,14 @@ export function GateCopyPage() {
 
   useEffect(() => {
     (async () => {
-      if (!exam) { setPreviewRows([]); return; }
+      if (!exam) { setPreviewRows([]); setArrangementInfo(''); return; }
       try {
         const arrangement = await getLatestArrangement(exam.id);
-        if (!arrangement) { setPreviewRows([]); return; }
+        if (!arrangement) { setPreviewRows([]); setArrangementInfo('No saved seating arrangement for this exam.'); return; }
         const rows = buildRows(arrangement, {});
         setPreviewRows(rows);
-      } catch { setPreviewRows([]); }
+        setArrangementInfo(`Using seating arrangement v${arrangement.version} • ${rows.length} seated students`);
+      } catch { setPreviewRows([]); setArrangementInfo('Could not load seating arrangement.'); }
     })();
   }, [exam?.id]);
 
@@ -167,6 +169,11 @@ export function GateCopyPage() {
         }
       />
 
+      {arrangementInfo && (
+        <div className={`mb-4 rounded-md border px-3 py-2 text-sm ${arrangementInfo.includes('No saved') ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
+          {arrangementInfo} {arrangementInfo.includes('No saved') ? <Link className="underline ml-1" to="/seating-setup">Go to Seating Setup</Link> : null}
+        </div>
+      )}
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-1">
           <CardHeader title="Saved Gate Copy Tables" description={loading ? 'Loading...' : `${items.length} saved`} />
