@@ -784,8 +784,8 @@ export interface GateCopyEntry {
   date: string;
   fromTime: string;
   toTime: string;
-  courseCode: string;
-  courseName: string;
+  seatNo: string;
+  total: string;
 }
 
 export interface GateCopyConfig {
