@@ -780,6 +780,8 @@ export interface GateCopyConfig {
   department: '' | 'IF' | 'CO' | 'TE';
   term?: 'WINTER' | 'SUMMER';
   studentsPerBench?: 1 | 2;
+  courseYear?: string;
+  block?: string;
   date: string;
   fromTime: string;
   toTime: string;

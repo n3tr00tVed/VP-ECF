@@ -104,8 +104,9 @@ export function GateCopyPage() {
     return source.map((cfg) => {
       let rows = buildRows(arrangement, {});
       if (cfg.department) rows = rows.filter((r) => r.className.toUpperCase().startsWith(cfg.department));
+      if (cfg.block) rows = rows.filter((r:any) => r.block === cfg.block);
       const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : cfg.toTime ? fmtTime(cfg.toTime) : '');
-      const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy' };
+      const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: cfg.courseYear } as any;
       return { rows, meta, cfg };
     }).filter((x) => x.rows.length > 0);
   }
@@ -181,6 +182,15 @@ export function GateCopyPage() {
               <Select label="Department" value={draft.department} onChange={(e) => updateDraft({ department: e.target.value as any })} options={DEPTS} />
               <Select label="Term" value={draft.term || 'WINTER'} onChange={(e) => updateDraft({ term: e.target.value as any })} options={[{value:'WINTER',label:'Winter'},{value:'SUMMER',label:'Summer'}]} />
               <Select label="Students per bench" value={String(draft.studentsPerBench ?? 1)} onChange={(e) => updateDraft({ studentsPerBench: Number(e.target.value) as 1 | 2 })} options={[{value:'1',label:'1'},{value:'2',label:'2'}]} />
+              <Select label="Block" value={draft.block || ''} onChange={(e) => updateDraft({ block: e.target.value })} options={[{value:'',label:'All blocks'}, ...Array.from(new Set(previewRows.map((r:any)=>r.block).filter(Boolean))).sort().map((v:any)=>({value:v,label:v}))]} />
+              {Number(draft.studentsPerBench ?? 1) === 2 && (
+                <Select label="Course & Year (combined)" value={draft.courseYear || ''} onChange={(e) => updateDraft({ courseYear: e.target.value })} options={[{value:'',label:'Auto'}, ...Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort().flatMap((v:any)=>[{value:v,label:v}]), ...(() => {
+                  const names = Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort();
+                  const out: any[] = [];
+                  for (let i=0;i<names.length;i++) for (let j=i+1;j<names.length;j++) { const a=String(names[i]); const b=String(names[j]); const ma=a.match(/^(.*?)([A-Z])$/i); const mb=b.match(/^(.*?)([A-Z])$/i); if (ma&&mb&&ma[1]===mb[1]) out.push({value:`${ma[1]}${ma[2].toUpperCase()}/${mb[2].toUpperCase()}`, label:`${ma[1]}${ma[2].toUpperCase()}/${mb[2].toUpperCase()}`}); }
+                  return out;
+                })()]} />
+              )}
               <Input label="Date" type="date" value={draft.date} onChange={(e) => updateDraft({ date: e.target.value })} />
               <Input label="From" type="time" value={draft.fromTime} onChange={(e) => updateDraft({ fromTime: e.target.value })} />
               <Input label="To" type="time" value={draft.toTime} onChange={(e) => updateDraft({ toTime: e.target.value })} />

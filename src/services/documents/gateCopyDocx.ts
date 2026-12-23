@@ -6,7 +6,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore';
 import { getRoomsByIds } from '@/services/repositories/rooms';
 import { resolveTemplate } from '@/services/repositories/templates';
 
-type Group = { department: string; date: string; time: string; term: string; rows: RowContext[] };
+type Group = { department: string; date: string; time: string; term: string; courseYear?: string; rows: RowContext[] };
 
 function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
   const map = new Map<string, Group>();
@@ -20,15 +20,16 @@ function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
   for (const row of rows) {
     const dept = row.className?.match(/^([A-Za-z]+)/)?.[1]?.toUpperCase() || (meta.exam as any).department || '—';
     const term = /SUMMER/i.test(String(meta.exam.name || '')) ? 'SUMMER' : 'WINTER';
-    const key = `${dept}__${date}__${time}__${term}`;
+    const courseYear = (meta as any).courseYear as string | undefined;
+    const key = `${dept}__${date}__${time}__${term}__${courseYear || ''}`;
     let g = map.get(key);
-    if (!g) { g = { department: dept, date, time, term, rows: [] }; map.set(key, g); }
+    if (!g) { g = { department: dept, date, time, term, courseYear, rows: [] }; map.set(key, g); }
     g.rows.push(row);
   }
   return [...map.values()];
 }
 
-function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, number>) {
+function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, number>, courseYearOverride?: string) {
   // group by room+class first
   const byRoomClass = new Map<string, { room: string; roomId: string; className: string; rolls: string[]; benches: Set<number>; min: string; max: string }>();
   for (const r of rows) {
@@ -72,7 +73,7 @@ function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, n
     }
     return [{
       room: rg.room,
-      className: combineClassNames(rg.entries.map((e) => e.className)),
+      className: courseYearOverride?.trim() || combineClassNames(rg.entries.map((e) => e.className)),
       seatRange: rg.entries.map((e, i) => i < rg.entries.length - 1 ? `${e.seatRange}, &` : e.seatRange).join('\n'),
       total: String(rg.entries.reduce((sum, e) => sum + e.total, 0)),
     }];
@@ -252,7 +253,7 @@ export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[
   let lastDept = '';
   for (let gi = 0; gi < groups.length; gi++) {
     const g = groups[gi]!;
-    const summary = summarizeRows(g.rows, seatsPerBenchByRoom);
+    const summary = summarizeRows(g.rows, seatsPerBenchByRoom, g.courseYear);
     const needHeader = gi === 0 || g.department !== lastDept;
     const block: Element[] = [];
     if (needHeader) block.push(...headerTemplate.map((el) => el.cloneNode(true) as Element));
