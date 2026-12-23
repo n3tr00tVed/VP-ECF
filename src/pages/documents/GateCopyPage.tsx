@@ -185,16 +185,32 @@ export function GateCopyPage() {
           <CardBody className="space-y-2">
             <Button variant="outline" size="sm" onClick={() => { setSelectedId(''); setDraft(makeNew(user?.id)); }}><Plus className="h-4 w-4 mr-2" />New table</Button>
             {items.length === 0 ? <EmptyState title="No saved gate copies" description="Create and save gate copy configs." /> : (
-              <div className="space-y-2">
-                {items.map((it) => (
-                  <div key={it.id} className={`flex items-center justify-between rounded-lg border px-3 py-2 ${selectedId === it.id ? 'border-blue-300 bg-blue-50' : 'border-slate-200'}`}>
-                    <button className="text-left min-w-0" onClick={() => { setSelectedId(it.id); setDraft(it); }}>
-                      <div className="text-sm font-medium text-slate-900 truncate">{it.name || 'Gate Copy'}</div>
-                      <div className="text-xs text-slate-500">{it.department || 'All depts'} · {it.date || 'No date'}</div>
-                    </button>
-                    <button className="text-slate-400 hover:text-red-600" onClick={() => void handleDelete(it.id)} title="Delete"><Trash2 className="h-4 w-4" /></button>
-                  </div>
-                ))}
+              <div className="overflow-auto rounded-lg border border-slate-200">
+                <table className="min-w-full text-sm">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-2 py-2 text-left font-medium text-slate-600">Name</th>
+                      <th className="px-2 py-2 text-left font-medium text-slate-600">Dept</th>
+                      <th className="px-2 py-2 text-left font-medium text-slate-600">Date</th>
+                      <th className="px-2 py-2 text-left font-medium text-slate-600">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {items.map((it) => (
+                      <tr key={it.id} className={`border-t border-slate-100 ${selectedId === it.id ? 'bg-blue-50' : ''}`}>
+                        <td className="px-2 py-2 truncate max-w-[140px]">{it.name || 'Gate Copy'}</td>
+                        <td className="px-2 py-2">{it.department || 'All'}</td>
+                        <td className="px-2 py-2 whitespace-nowrap">{it.date || '-'}</td>
+                        <td className="px-2 py-2">
+                          <div className="flex items-center gap-2">
+                            <button className="text-blue-600 hover:underline text-xs" onClick={() => { setSelectedId(it.id); setDraft(it); }}>Edit</button>
+                            <button className="text-slate-400 hover:text-red-600" onClick={() => void handleDelete(it.id)} title="Delete"><Trash2 className="h-4 w-4" /></button>
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             )}
           </CardBody>
