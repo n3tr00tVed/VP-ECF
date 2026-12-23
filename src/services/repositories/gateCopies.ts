@@ -21,6 +21,7 @@ export async function saveGateCopyConfig(
     name: (input.name || '').trim() || 'Gate Copy',
     department: input.department,
     term: input.term ?? existing?.term ?? 'WINTER',
+    studentsPerBench: (input.studentsPerBench === 2 ? 2 : 1),
     date: input.date || '',
     fromTime: input.fromTime || '',
     toTime: input.toTime || '',
