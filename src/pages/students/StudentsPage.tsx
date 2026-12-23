@@ -138,7 +138,7 @@ export function StudentsPage() {
   );
 
   const datasetOptions = useMemo(
-    () => datasets.map((dataset) => ({ value: dataset.id, label: `${dataset.name} — ${dataset.fileName}` })),
+    () => [{ value: '', label: 'All datasets' }, ...datasets.map((dataset) => ({ value: dataset.id, label: `${dataset.name} — ${dataset.fileName}` }))],
     [datasets]
   );
 
