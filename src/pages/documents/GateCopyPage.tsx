@@ -55,6 +55,7 @@ export function GateCopyPage() {
   const [previewClass, setPreviewClass] = useState('');
   const [templates, setTemplates] = useState<any[]>([]);
   const [templateId, setTemplateId] = useState('');
+  const [studentDatasets, setStudentDatasets] = useState<any[]>([]);
   const [arrangementInfo, setArrangementInfo] = useState<string>('');
   const [allRooms, setAllRooms] = useState<any[]>([]);
   const [roomPickerOpen, setRoomPickerOpen] = useState(false);
@@ -76,10 +77,11 @@ export function GateCopyPage() {
   useEffect(() => { void refresh(); }, []);
   useEffect(() => { (async () => {
     try {
-      const [a,b,rooms] = await Promise.all([listTemplates('gate_copy' as any), listTemplates('seating_chart' as any), listRooms()]);
-      const all = [...a, ...b].filter((t:any)=>t && !t.isProvisional && t.sourceFormat==='docx');
+      const [a,b,rooms,ds] = await Promise.all([listTemplates('gate_copy' as any), listTemplates('seating_chart' as any), listRooms(), listTemplates('student_dataset' as any)]);
+      const all = [...a, ...b].filter((t:any)=>t && !t.isProvisional);
       setTemplates(all);
       setAllRooms(rooms as any[]);
+      setStudentDatasets((ds as any[]).filter(Boolean));
       if (!templateId && all.length>0) { const def = all.find((t:any)=>t.isDefault) || all[0]; setTemplateId(def.id); }
     } catch {}
   })(); }, []);
@@ -224,6 +226,7 @@ export function GateCopyPage() {
           <CardBody className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
               <Select label="Template" value={templateId} onChange={(e) => setTemplateId(e.target.value)} options={[{value:'',label:'Default template'}, ...templates.map((t:any)=>({value:t.id,label:t.name || t.sourceFileName || t.id}))]} />
+              <Select label="Student Dataset" value={(draft as any).studentDatasetTemplateId || ''} onChange={(e) => updateDraft({ ...( { studentDatasetTemplateId: e.target.value } as any) })} options={[{value:'',label:'Select student dataset'}, ...studentDatasets.map((t:any)=>({value:t.id,label:t.name || t.sourceFileName || t.id}))]} />
               <Input label="Name" value={draft.name} onChange={(e) => updateDraft({ name: e.target.value })} />
               <Select label="Department" value={draft.department} onChange={(e) => updateDraft({ department: e.target.value as any })} options={DEPTS} />
               <Select label="Term" value={draft.term || 'WINTER'} onChange={(e) => updateDraft({ term: e.target.value as any })} options={[{value:'WINTER',label:'Winter'},{value:'SUMMER',label:'Summer'}]} />

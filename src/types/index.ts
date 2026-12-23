@@ -804,6 +804,7 @@ export interface GateCopyConfig {
   toTime: string;
   academicYear?: string;
   entries?: GateCopyEntry[];
+  studentDatasetTemplateId?: string;
   createdAt: string;
   updatedAt: string;
   createdBy?: string;
