@@ -53,6 +53,18 @@ function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, n
     rg.entries.push(entry);
   }
 
+  const combineClassNames = (names: string[]) => {
+    if (names.length <= 1) return names[0] || '';
+    // IF3K-A + IF3K-B => IF3K-A/B
+    const parts = names.map((n) => n.match(/^(.*?)([A-Z])$/i));
+    if (parts.every(Boolean)) {
+      const bases = parts.map((m) => m![1]);
+      const suffixes = parts.map((m) => m![2].toUpperCase());
+      if (new Set(bases).size === 1) return `${bases[0]}${suffixes.join('/')}`;
+    }
+    return names.join('/');
+  };
+
   return [...byRoom.values()].flatMap((rg) => {
     const seatsPerBench = seatsPerBenchByRoom[rg.roomId] ?? 1;
     if (rg.entries.length === 1 || seatsPerBench <= 1) {
@@ -60,9 +72,9 @@ function summarizeRows(rows: RowContext[], seatsPerBenchByRoom: Record<string, n
     }
     return [{
       room: rg.room,
-      className: rg.entries.map((e) => e.className).join('\n'),
+      className: combineClassNames(rg.entries.map((e) => e.className)),
       seatRange: rg.entries.map((e, i) => i < rg.entries.length - 1 ? `${e.seatRange}, &` : e.seatRange).join('\n'),
-      total: rg.entries.map((e) => String(e.total)).join('\n'),
+      total: String(rg.entries.reduce((sum, e) => sum + e.total, 0)),
     }];
   });
 }
