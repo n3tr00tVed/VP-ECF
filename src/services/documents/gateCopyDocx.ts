@@ -160,6 +160,12 @@ export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[
 
   // header part: from VIDYALANKAR up to (but not including) first Department line
   const headerTemplate = children.slice(headerStart, firstDeptIdx).map((el) => el.cloneNode(true) as Element);
+  // If logo/drawing exists elsewhere before header, ensure it's included
+  const hasDrawing = (els: Element[]) => els.some((el) => el.getElementsByTagNameNS(W, 'drawing').length > 0 || el.getElementsByTagNameNS(W, 'pict').length > 0);
+  if (!hasDrawing(headerTemplate)) {
+    const drawingPara = children.find((el) => el.localName === 'p' && hasDrawing([el]));
+    if (drawingPara) headerTemplate.unshift(drawingPara.cloneNode(true) as Element);
+  }
   // group part: from Department line up to and including the first table, plus one following blank paragraph if present
   let groupEnd = firstTableIdx + 1;
   if (groupEnd < children.length && children[groupEnd]!.localName === 'p' && !getText(children[groupEnd]!, W).trim()) {
