@@ -138,9 +138,9 @@ export function GateCopyPage() {
 
       <div className="grid gap-6 lg:grid-cols-3">
         <Card className="lg:col-span-1">
-          <CardHeader title="Saved Gate Copies" description={loading ? 'Loading...' : `${items.length} saved`} />
+          <CardHeader title="Saved Gate Copy Tables" description={loading ? 'Loading...' : `${items.length} saved`} />
           <CardBody className="space-y-2">
-            <Button variant="outline" size="sm" onClick={() => { setSelectedId(''); setDraft(makeNew(user?.id)); }}><Plus className="h-4 w-4 mr-2" />New</Button>
+            <Button variant="outline" size="sm" onClick={() => { setSelectedId(''); setDraft(makeNew(user?.id)); }}><Plus className="h-4 w-4 mr-2" />New table</Button>
             {items.length === 0 ? <EmptyState title="No saved gate copies" description="Create and save gate copy configs." /> : (
               <div className="space-y-2">
                 {items.map((it) => (
