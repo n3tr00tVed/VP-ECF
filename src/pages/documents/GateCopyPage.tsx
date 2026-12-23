@@ -190,7 +190,7 @@ export function GateCopyPage() {
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="Student Seating Preview" description={`Sequential seating preview (${previewRows.length} students).`} />
+        <CardHeader title="Student Seating Preview" description={`Sequential seating preview (${previewRows.length} students). Students per bench: ${Math.max(1, ...previewRows.map((r:any)=>Number(r.seat)||1))} (1 or 2)`} />
         <CardBody>
           {previewRows.length === 0 ? (
             <EmptyState title="No seating arrangement found" description="Generate/save seating arrangement for this exam first." />
