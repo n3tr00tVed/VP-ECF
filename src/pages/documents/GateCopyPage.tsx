@@ -34,9 +34,10 @@ function fmtTime(v: string) {
   return `${hh}:${mm} ${ap}`;
 }
 
+function makeNewEntry(): any { return { id: newId(), date: '', fromTime: '', toTime: '', courseCode: '', courseName: '' }; }
 function makeNew(userId?: string): GateCopyConfig {
   const now = new Date().toISOString();
-  return { id: newId(), name: 'Gate Copy', department: '', term: 'WINTER', studentsPerBench: 1, date: '', fromTime: '', toTime: '', blocks: [], createdAt: now, updatedAt: now, createdBy: userId };
+  return { id: newId(), name: 'Gate Copy', department: '', term: 'WINTER', studentsPerBench: 1, date: '', fromTime: '', toTime: '', blocks: [], entries: [makeNewEntry()], createdAt: now, updatedAt: now, createdBy: userId };
 }
 
 export function GateCopyPage() {
@@ -57,14 +58,16 @@ export function GateCopyPage() {
   const [arrangementInfo, setArrangementInfo] = useState<string>('');
   const [allRooms, setAllRooms] = useState<any[]>([]);
   const [roomPickerOpen, setRoomPickerOpen] = useState(false);
+  const [blockPickerOpen, setBlockPickerOpen] = useState(false);
 
   async function refresh(selectId?: string) {
     setLoading(true);
     try {
       const list = await listGateCopyConfigs();
       setItems(list);
-      const pick = (selectId ? list.find((x) => x.id === selectId) : undefined) ?? list[0];
-      if (pick) { setSelectedId(pick.id); setDraft(pick); }
+      const normalize = (x:any) => ({ ...x, entries: (x.entries && x.entries.length>0) ? x.entries : [{ id: newId(), date: x.date||'', fromTime: x.fromTime||'', toTime: x.toTime||'', courseCode:'', courseName:'' }] });
+      const pickRaw = (selectId ? list.find((x) => x.id === selectId) : undefined) ?? list[0];
+      if (pickRaw) { const pick = normalize(pickRaw); setSelectedId(pick.id); setDraft(pick); }
       else { const n = makeNew(user?.id); setSelectedId(''); setDraft(n); }
     } catch (e) { notify.error('Failed to load gate copies', toErrorMessage(e)); }
     finally { setLoading(false); }
@@ -203,7 +206,7 @@ export function GateCopyPage() {
                         <td className="px-2 py-2 whitespace-nowrap">{it.date || '-'}</td>
                         <td className="px-2 py-2">
                           <div className="flex items-center gap-2">
-                            <button className="text-blue-600 hover:underline text-xs" onClick={() => { setSelectedId(it.id); setDraft(it); }}>Edit</button>
+                            <button className="text-blue-600 hover:underline text-xs" onClick={() => { setSelectedId(it.id); setDraft({ ...it, entries: (it.entries && it.entries.length>0) ? it.entries : [{ id: newId(), date: it.date||'', fromTime: it.fromTime||'', toTime: it.toTime||'', courseCode:'', courseName:'' }] } as any); }}>Edit</button>
                             <button className="text-slate-400 hover:text-red-600" onClick={() => void handleDelete(it.id)} title="Delete"><Trash2 className="h-4 w-4" /></button>
                           </div>
                         </td>
@@ -226,6 +229,30 @@ export function GateCopyPage() {
               <Select label="Term" value={draft.term || 'WINTER'} onChange={(e) => updateDraft({ term: e.target.value as any })} options={[{value:'WINTER',label:'Winter'},{value:'SUMMER',label:'Summer'}]} />
               <Select label="Students per bench" value={String(draft.studentsPerBench ?? 1)} onChange={(e) => updateDraft({ studentsPerBench: Number(e.target.value) as 1 | 2 })} options={[{value:'1',label:'1'},{value:'2',label:'2'}]} />
               <div className="relative">
+                <label className="mb-1 block text-sm font-medium text-slate-700">Block (where students sit)</label>
+                <button type="button" className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-700" onClick={() => setBlockPickerOpen((v)=>!v)}>
+                  {(draft.blocks && draft.blocks.length > 0) ? draft.blocks.join(', ') : 'Select blocks'}
+                </button>
+                {blockPickerOpen && (
+                  <div className="absolute z-20 mt-1 w-full max-h-48 overflow-auto rounded-md border border-slate-200 bg-white p-2 shadow-lg space-y-1">
+                    {Array.from(new Set(allRooms.map((r:any)=>r.block).filter(Boolean))).sort().map((b:any) => {
+                      const checked = (draft.blocks || []).includes(String(b));
+                      return (
+                        <label key={String(b)} className="flex items-center gap-2 text-sm text-slate-700">
+                          <input type="checkbox" checked={checked} onChange={(e) => {
+                            const cur = new Set(draft.blocks || []);
+                            if (e.target.checked) cur.add(String(b)); else cur.delete(String(b));
+                            updateDraft({ blocks: Array.from(cur) } as any);
+                          }} />
+                          <span>{String(b)}</span>
+                        </label>
+                      );
+                    })}
+                    {allRooms.length === 0 && <div className="text-xs text-slate-500">No blocks found</div>}
+                  </div>
+                )}
+              </div>
+              <div className="relative">
                 <label className="mb-1 block text-sm font-medium text-slate-700">Rooms</label>
                 <button type="button" className="w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-left text-sm text-slate-700" onClick={() => setRoomPickerOpen((v)=>!v)}>
                   {((draft as any).rooms && (draft as any).rooms.length > 0) ? (draft as any).rooms.join(', ') : 'Select rooms'}
@@ -233,6 +260,10 @@ export function GateCopyPage() {
                 {roomPickerOpen && (
                   <div className="absolute z-20 mt-1 w-full max-h-48 overflow-auto rounded-md border border-slate-200 bg-white p-2 shadow-lg space-y-1">
                     {allRooms
+                      .filter((rm:any) => {
+                        const selectedBlocks = (draft.blocks && draft.blocks.length > 0) ? draft.blocks : [];
+                        return selectedBlocks.length === 0 || selectedBlocks.includes(rm.block);
+                      })
                       .sort((a:any,b:any)=>String(a.roomNumber||a.name).localeCompare(String(b.roomNumber||b.name)))
                       .map((rm:any) => {
                         const name = rm.roomNumber || rm.name || rm.id;
@@ -253,17 +284,91 @@ export function GateCopyPage() {
                 )}
               </div>
               {Number(draft.studentsPerBench ?? 1) === 2 && (
-                <Select label="Course & Year (combined)" value={draft.courseYear || ''} onChange={(e) => updateDraft({ courseYear: e.target.value })} options={[{value:'',label:'Auto'}, ...Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort().flatMap((v:any)=>[{value:v,label:v}]), ...(() => {
-                  const names = Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort();
-                  const out: any[] = [];
-                  for (let i=0;i<names.length;i++) for (let j=i+1;j<names.length;j++) { const a=String(names[i]); const b=String(names[j]); const ma=a.match(/^(.*?)([A-Z])$/i); const mb=b.match(/^(.*?)([A-Z])$/i); if (ma&&mb&&ma[1]===mb[1]) out.push({value:`${ma[1]}${ma[2].toUpperCase()}/${mb[2].toUpperCase()}`, label:`${ma[1]}${ma[2].toUpperCase()}/${mb[2].toUpperCase()}`}); }
-                  return out;
-                })()]} />
+                <div>
+                  <label className="mb-1 block text-sm font-medium text-slate-700">Course & Year (combined)</label>
+                  <input list="gatecopy-course-year-options" className="app-input" value={draft.courseYear || ''} onChange={(e) => updateDraft({ courseYear: e.target.value })} placeholder="e.g. IF3K-A/B" />
+                  <datalist id="gatecopy-course-year-options">
+                    {Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort().map((v:any)=> <option key={String(v)} value={String(v)} />)}
+                    {(() => {
+                      const names = Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort();
+                      const out: any[] = [];
+                      for (let i=0;i<names.length;i++) for (let j=i+1;j<names.length;j++) { const a=String(names[i]); const b=String(names[j]); const ma=a.match(/^(.*?)([A-Z])$/i); const mb=b.match(/^(.*?)([A-Z])$/i); if (ma&&mb&&ma[1]===mb[1]) out.push(`${ma[1]}${ma[2].toUpperCase()}/${mb[2].toUpperCase()}`); }
+                      return Array.from(new Set(out)).map((v)=> <option key={v} value={v} />);
+                    })()}
+                  </datalist>
+                </div>
               )}
-              <Input label="Date" type="date" value={draft.date} onChange={(e) => updateDraft({ date: e.target.value })} />
-              <Input label="From" type="time" value={draft.fromTime} onChange={(e) => updateDraft({ fromTime: e.target.value })} />
-              <Input label="To" type="time" value={draft.toTime} onChange={(e) => updateDraft({ toTime: e.target.value })} />
             </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-medium text-slate-800">Exam entries (like timetable)</div>
+                  <div className="text-xs text-slate-500">Add date/time/course details for this gate copy.</div>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => updateDraft({ entries: [ ...(draft.entries || []), { id: newId(), date: '', fromTime: '', toTime: '', courseCode: '', courseName: '' } ] } as any)}><Plus className="h-4 w-4 mr-1" />Add row</Button>
+              </div>
+              <div className="overflow-auto rounded-lg border border-slate-200">
+                <table className="min-w-full text-sm">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Date</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Time (From / To)</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Course Code</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Course Name</th>
+                      <th className="px-3 py-2 w-16"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(draft.entries && draft.entries.length > 0 ? draft.entries : [{ id: 'empty', date: draft.date, fromTime: draft.fromTime, toTime: draft.toTime, courseCode: '', courseName: '' }]).map((row:any, idx:number) => (
+                      <tr key={row.id || idx} className="border-t border-slate-100">
+                        <td className="px-2 py-1.5"><input type="date" className="app-input !py-1.5" value={row.date || ''} onChange={(e) => {
+                          const entries = [...(draft.entries || [])];
+                          entries[idx] = { ...(entries[idx] || { id: newId(), courseCode:'', courseName:'', fromTime:'', toTime:'' }), date: e.target.value };
+                          const first = entries[0] || entries[idx];
+                          updateDraft({ entries, date: first?.date || draft.date, fromTime: first?.fromTime || draft.fromTime, toTime: first?.toTime || draft.toTime } as any);
+                        }} /></td>
+                        <td className="px-2 py-1.5">
+                          <div className="flex items-center gap-2">
+                            <input type="time" className="app-input !py-1.5 w-28" value={row.fromTime || ''} onChange={(e) => {
+                              const entries = [...(draft.entries || [])];
+                              entries[idx] = { ...(entries[idx] || { id: newId(), courseCode:'', courseName:'', date:'' , toTime:'' }), fromTime: e.target.value };
+                              const first = entries[0] || entries[idx];
+                              updateDraft({ entries, date: first?.date || draft.date, fromTime: first?.fromTime || draft.fromTime, toTime: first?.toTime || draft.toTime } as any);
+                            }} />
+                            <input type="time" className="app-input !py-1.5 w-28" value={row.toTime || ''} onChange={(e) => {
+                              const entries = [...(draft.entries || [])];
+                              entries[idx] = { ...(entries[idx] || { id: newId(), courseCode:'', courseName:'', date:'', fromTime:'' }), toTime: e.target.value };
+                              const first = entries[0] || entries[idx];
+                              updateDraft({ entries, date: first?.date || draft.date, fromTime: first?.fromTime || draft.fromTime, toTime: first?.toTime || draft.toTime } as any);
+                            }} />
+                          </div>
+                        </td>
+                        <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseCode || ''} onChange={(e) => {
+                          const entries = [...(draft.entries || [])];
+                          entries[idx] = { ...(entries[idx] || { id: newId(), date:'', fromTime:'', toTime:'', courseName:'' }), courseCode: e.target.value };
+                          updateDraft({ entries } as any);
+                        }} placeholder="Code" /></td>
+                        <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseName || ''} onChange={(e) => {
+                          const entries = [...(draft.entries || [])];
+                          entries[idx] = { ...(entries[idx] || { id: newId(), date:'', fromTime:'', toTime:'', courseCode:'' }), courseName: e.target.value };
+                          updateDraft({ entries } as any);
+                        }} placeholder="Course name" /></td>
+                        <td className="px-2 py-1.5 text-right">
+                          <button type="button" className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => {
+                            const entries = [...(draft.entries || [])];
+                            entries.splice(idx,1);
+                            const first = entries[0];
+                            updateDraft({ entries, date: first?.date || '', fromTime: first?.fromTime || '', toTime: first?.toTime || '' } as any);
+                          }}><Trash2 className="h-4 w-4" /></button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
             <div className="flex flex-wrap gap-2">
               <Button onClick={() => void handleSave()} loading={busy} disabled={busy}><Save className="h-4 w-4 mr-2" />Save</Button>
               <Button variant="outline" onClick={() => void downloadOne(draft)} loading={busy} disabled={busy}><Download className="h-4 w-4 mr-2" />Download</Button>

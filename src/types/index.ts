@@ -779,6 +779,15 @@ export interface Timetable {
   createdBy?: string;
 }
 
+export interface GateCopyEntry {
+  id: string;
+  date: string;
+  fromTime: string;
+  toTime: string;
+  courseCode: string;
+  courseName: string;
+}
+
 export interface GateCopyConfig {
   id: string;
   name: string;
@@ -794,6 +803,7 @@ export interface GateCopyConfig {
   fromTime: string;
   toTime: string;
   academicYear?: string;
+  entries?: GateCopyEntry[];
   createdAt: string;
   updatedAt: string;
   createdBy?: string;
