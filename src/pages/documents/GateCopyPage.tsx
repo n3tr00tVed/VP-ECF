@@ -17,6 +17,7 @@ import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
 import type { GateCopyConfig } from '@/types';
 import { listGateCopyConfigs, saveGateCopyConfig, deleteGateCopyConfig } from '@/services/repositories/gateCopies';
+import { listTemplates } from '@/services/repositories/templates';
 
 const DEPTS = [
   { value: '', label: 'All departments' },
@@ -50,6 +51,8 @@ export function GateCopyPage() {
   const [previewDept, setPreviewDept] = useState('');
   const [previewRoom, setPreviewRoom] = useState('');
   const [previewClass, setPreviewClass] = useState('');
+  const [templates, setTemplates] = useState<any[]>([]);
+  const [templateId, setTemplateId] = useState('');
 
   async function refresh(selectId?: string) {
     setLoading(true);
@@ -64,6 +67,14 @@ export function GateCopyPage() {
   }
 
   useEffect(() => { void refresh(); }, []);
+  useEffect(() => { (async () => {
+    try {
+      const [a,b] = await Promise.all([listTemplates('gate_copy' as any), listTemplates('seating_chart' as any)]);
+      const all = [...a, ...b].filter((t:any)=>t && !t.isProvisional && t.sourceFormat==='docx');
+      setTemplates(all);
+      if (!templateId && all.length>0) { const def = all.find((t:any)=>t.isDefault) || all[0]; setTemplateId(def.id); }
+    } catch {}
+  })(); }, []);
 
   useEffect(() => {
     (async () => {
@@ -116,7 +127,7 @@ export function GateCopyPage() {
     try {
       const built = await buildItems([cfg]);
       if (built.length === 0) throw new Error('No rows found for this gate copy config.');
-      const blob = await buildCombinedGateCopyDocx(built as any);
+      const blob = await buildCombinedGateCopyDocx(built as any, templateId || undefined);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = `${(cfg.name || 'gate-copy').replace(/[^a-z0-9-_]+/gi,'_')}.docx`; a.click(); URL.revokeObjectURL(url);
@@ -131,7 +142,7 @@ export function GateCopyPage() {
       const source = items.length > 0 ? items : [draft];
       const built = await buildItems(source);
       if (built.length === 0) throw new Error('No rows found for the saved gate copy configs.');
-      const blob = await buildCombinedGateCopyDocx(built as any);
+      const blob = await buildCombinedGateCopyDocx(built as any, templateId || undefined);
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
       a.href = url; a.download = 'gate-copy-combined.docx'; a.click(); URL.revokeObjectURL(url);
@@ -179,6 +190,7 @@ export function GateCopyPage() {
           <CardHeader title="Gate Copy Details" description="Save config, then download combined for all saved configs." />
           <CardBody className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              <Select label="Template" value={templateId} onChange={(e) => setTemplateId(e.target.value)} options={[{value:'',label:'Default template'}, ...templates.map((t:any)=>({value:t.id,label:t.name || t.sourceFileName || t.id}))]} />
               <Input label="Name" value={draft.name} onChange={(e) => updateDraft({ name: e.target.value })} />
               <Select label="Department" value={draft.department} onChange={(e) => updateDraft({ department: e.target.value as any })} options={DEPTS} />
               <Select label="Term" value={draft.term || 'WINTER'} onChange={(e) => updateDraft({ term: e.target.value as any })} options={[{value:'WINTER',label:'Winter'},{value:'SUMMER',label:'Summer'}]} />

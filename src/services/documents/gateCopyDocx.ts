@@ -87,7 +87,14 @@ function base64ToArrayBuffer(base64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-async function loadTemplate(): Promise<ArrayBuffer> {
+async function loadTemplate(templateId?: string): Promise<ArrayBuffer> {
+  if (templateId) {
+    const all = [...await (await import('@/services/repositories/templates')).listTemplates('gate_copy' as any), ...await (await import('@/services/repositories/templates')).listTemplates('seating_chart' as any)];
+    const t = all.find((x:any) => x.id === templateId);
+    if (t && !t.isProvisional && t.sourceFormat === 'docx' && t.sourceFileData) {
+      return base64ToArrayBuffer(t.sourceFileData);
+    }
+  }
   // Prefer uploaded template (Gate Copy / Seating Arrangement share same format)
   for (const type of ['gate_copy', 'seating_chart'] as const) {
     const t = await resolveTemplate(type as any);
@@ -135,13 +142,13 @@ function setParagraphText(p: Element, W: string, text: string) {
   first.appendChild(t);
 }
 
-export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta): Promise<Blob> {
-  return buildCombinedGateCopyDocx([{ rows, meta }]);
+export async function buildGateCopyDocx(rows: RowContext[], meta: FieldMeta, templateId?: string): Promise<Blob> {
+  return buildCombinedGateCopyDocx([{ rows, meta }], templateId);
 }
 
-export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[]; meta: FieldMeta }>): Promise<Blob> {
+export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[]; meta: FieldMeta }>, templateId?: string): Promise<Blob> {
   const W = 'http://schemas.openxmlformats.org/wordprocessingml/2006/main';
-  const buf = await loadTemplate();
+  const buf = await loadTemplate(templateId);
   const zip = new PizZip(buf);
   const xml = zip.file('word/document.xml')?.asText();
   if (!xml) throw new Error('Template document.xml not found.');
