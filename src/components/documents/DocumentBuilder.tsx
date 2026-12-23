@@ -60,7 +60,7 @@ interface FilterConfig {
 
 const FILTER_CONFIG: Record<DocumentType, FilterConfig> = {
   seating_chart: { block: true, room: true, className: false, rollRange: false },
-  gate_copy: { block: false, room: false, className: true, rollRange: false },
+  gate_copy: { block: true, room: true, className: true, rollRange: false },
   door_copy: { block: true, room: true, className: true, rollRange: false },
   attendance_sheet: { block: true, room: true, className: true, rollRange: false },
   // Question papers are generated from the Q-Bank (questionPaper service);
