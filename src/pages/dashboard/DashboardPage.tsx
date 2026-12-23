@@ -1,4 +1,4 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   ArrowRight,
@@ -28,11 +28,8 @@ import { countStudents, listDatasets } from '@/services/repositories/students';
 import { listTemplates } from '@/services/repositories/templates';
 import type { AuditLog, DocumentTemplate, ExamSessionStatus, StudentDataset, TableColumn } from '@/types';
 import { formatDate, formatDateTime, formatNumber, to12Hour } from '@/utils/format';
-import { Rocket, Sparkles } from 'lucide-react';
 
-const AutoSetupWizard = lazy(() =>
-  import('@/components/setup/AutoSetupWizard').then(module => ({ default: module.AutoSetupWizard }))
-);
+
 
 const EXAM_LINKS: { to: string; label: string; icon: LucideIcon }[] = [
   { to: '/gate-copy', label: 'Gate copy', icon: ShieldCheck },
@@ -96,7 +93,6 @@ const ACTIVITY_COLUMNS: TableColumn<AuditLog>[] = [
 
 export function DashboardPage() {
   const navigate = useNavigate();
-  const [autoOpen, setAutoOpen] = useState(false);
   const exams = useExamStore((state) => state.exams);
   const examsLoading = useExamStore((state) => state.loading);
   const selectedExamId = useExamStore((state) => state.selectedExamId);
@@ -191,42 +187,6 @@ export function DashboardPage() {
   return (
     <>
       {header}
-
-      <Card className="mb-4 overflow-hidden border-primary-200 bg-gradient-to-r from-[#009846] via-[#00a85a] to-[#007a3a] text-white shadow-lg">
-        <CardBody className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-white/15 px-3 py-1 text-xs font-semibold uppercase tracking-wide">
-              <Sparkles className="h-3.5 w-3.5" /> New
-            </div>
-            <h2 className="mt-3 text-3xl font-bold tracking-tight md:text-4xl">Auto Setup</h2>
-            <p className="mt-1 max-w-2xl text-base md:text-lg text-white/95">
-              Upload your files once and let the system handle mapping, formats, rooms, timetable, supervisors, exam creation, seating, and document generation automatically.
-            </p>
-            <div className="mt-3 flex flex-wrap gap-2 text-sm text-white/95/95">
-              <span className="rounded-full bg-white/15 px-3 py-1.5">1. Upload file</span>
-              <span className="rounded-full bg-white/15 px-3 py-1.5">2. Select sheets</span>
-              <span className="rounded-full bg-white/15 px-3 py-1.5">3. Add all formats</span>
-              <span className="rounded-full bg-white/15 px-3 py-1.5">4. Rooms</span>
-              <span className="rounded-full bg-white/15 px-3 py-1.5">5. Time Table</span>
-              <span className="rounded-full bg-white/15 px-3 py-1.5">6. Supervisors</span>
-              <span className="rounded-full bg-white/15 px-3 py-1.5">7. Exam</span>
-              <span className="rounded-full bg-white/15 px-3 py-1.5">8. Review & run</span>
-            </div>
-          </div>
-          <div className="shrink-0">
-            <Button onClick={() => setAutoOpen(true)} className="bg-white text-[#009846] hover:bg-primary-50 font-semibold shadow-md">
-              <Rocket className="h-4 w-4 mr-2" /> Start Auto Setup
-            </Button>
-            <p className="mt-2 text-[11px] text-white/95/90">Student files and format files are saved in Templates.</p>
-          </div>
-        </CardBody>
-      </Card>
-
-      {autoOpen && (
-        <Suspense fallback={null}>
-          <AutoSetupWizard open={autoOpen} onClose={() => setAutoOpen(false)} onCompleted={refresh} />
-        </Suspense>
-      )}
 
       <div className="grid gap-4 sm:grid-cols-2 md:grid-cols-3 xl:grid-cols-5">
         <button type="button" onClick={() => navigate('/examinations')} className="text-left transition-transform hover:-translate-y-0.5">
