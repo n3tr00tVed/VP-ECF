@@ -97,6 +97,7 @@ function FormPreview({
   subjectName,
   subjectCode,
   supervisorName,
+  showStudentData,
 }: {
   groups: Array<{ room: string; courseLabel: string; students: RowContext[] }>;
   instituteName: string;
@@ -106,6 +107,7 @@ function FormPreview({
   subjectName: string;
   subjectCode: string;
   supervisorName: string;
+  showStudentData: boolean;
 }) {
   return (
     <div id="attendance-form-preview" className="form-preview-print space-y-6">
@@ -166,6 +168,33 @@ function FormPreview({
                 <div>Signature of Block Supervisor</div>
                 <div>Signature of Office-In-Charge</div>
               </div>
+              {showStudentData && group.students.length > 0 && (
+                <div className="mt-6 border-t border-slate-200 pt-3">
+                  <p className="mb-2 text-xs font-medium text-slate-600">Student data · {group.room} ({group.students.length})</p>
+                  <div className="max-h-64 overflow-auto rounded border border-slate-200">
+                    <table className="min-w-full text-xs">
+                      <thead className="bg-slate-50">
+                        <tr>
+                          <th className="px-2 py-1 text-left font-medium text-slate-600">Bench</th>
+                          <th className="px-2 py-1 text-left font-medium text-slate-600">Exam Seat No</th>
+                          <th className="px-2 py-1 text-left font-medium text-slate-600">Name</th>
+                          <th className="px-2 py-1 text-left font-medium text-slate-600">Class</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {group.students.map((st, i) => (
+                          <tr key={i} className="border-t border-slate-100">
+                            <td className="px-2 py-1">{st.bench}</td>
+                            <td className="px-2 py-1">{st.registerNumber}</td>
+                            <td className="px-2 py-1">{st.studentName}</td>
+                            <td className="px-2 py-1">{st.className}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              )}
             </div>
           );
         })
@@ -516,6 +545,7 @@ export function AttendanceSheetPage() {
                 subjectName={subjectName}
                 subjectCode={subjectCode}
                 supervisorName={supervisorName}
+                showStudentData={Boolean(selectedDataset)}
               />
             )}
           </CardBody>

@@ -12,23 +12,24 @@ export interface DatasetOption {
   students: Array<{ name: string; className: string; rollNo: string }>;
 }
 
-function pick(row: ExcelJS.Row, ...names: string[]): string {
-  for (const name of names) {
-    for (let c = 1; c <= row.cellCount; c++) {
-      const header = String(row.getCell(c).value ?? '').trim().toLowerCase().replace(/[\s._-]/g, '');
-      if (header === name.toLowerCase().replace(/[\s._-]/g, '')) {
-        const val = row.getCell(c).value;
-        if (val == null) return '';
-        if (typeof val === 'object') {
-          if ('richText' in val) return (val as ExcelJS.CellRichTextValue).richText.map((t) => t.text).join('').trim();
-          if ('result' in val) return String((val as ExcelJS.CellFormulaValue).result ?? '').trim();
-          if ('text' in val) return String((val as ExcelJS.CellHyperlinkValue).text ?? '').trim();
-        }
-        return String(val).trim();
-      }
-    }
+const HEADER_ALIASES = {
+  name: ['name', 'studentname', 'fullname', 'candidatename'],
+  className: ['class', 'yearcoursemaster', 'course', 'division', 'classname', 'section'],
+  rollNo: ['rollno', 'examseatno', 'seatno', 'enrollmentno', 'register', 'rollnumber'],
+};
+
+function normalizeHeader(value: unknown): string {
+  return String(value ?? '').trim().toLowerCase().replace(/[\s._-]/g, '');
+}
+
+function cellText(value: ExcelJS.CellValue): string {
+  if (value == null) return '';
+  if (typeof value === 'object') {
+    if ('richText' in value) return (value as ExcelJS.CellRichTextValue).richText.map((t) => t.text).join('').trim();
+    if ('result' in value) return String((value as ExcelJS.CellFormulaValue).result ?? '').trim();
+    if ('text' in value) return String((value as ExcelJS.CellHyperlinkValue).text ?? '').trim();
   }
-  return '';
+  return String(value).trim();
 }
 
 async function parseDatasetTemplate(template: DocumentTemplate): Promise<Array<{ name: string; className: string; rollNo: string }>> {
@@ -41,14 +42,33 @@ async function parseDatasetTemplate(template: DocumentTemplate): Promise<Array<{
   await workbook.xlsx.load(bytes.buffer);
   const sheet = workbook.worksheets[0];
   if (!sheet) return [];
-  const students: Array<{ name: string; className: string; rollNo: string }> = [];
-  for (let r = 2; r <= sheet.rowCount; r++) {
+
+  // Map header names to column indices using the first non-empty row.
+  let headerRowNumber = 1;
+  const headerCells: Array<{ col: number; key: string }> = [];
+  for (let r = 1; r <= Math.min(sheet.rowCount, 10); r++) {
     const row = sheet.getRow(r);
-    const name = pick(row, 'Name', 'Student Name', 'StudentName', 'Full Name');
-    const className = pick(row, 'Class', 'Year-Course-Master', 'Course', 'Division', 'ClassName');
-    const rollNo = pick(row, 'Roll No', 'Exam Seat No', 'Seat No', 'RollNo', 'Enrollment No', 'EnrollmentNo');
+    for (let c = 1; c <= Math.max(row.cellCount, sheet.columnCount); c++) {
+      const norm = normalizeHeader(row.getCell(c).value);
+      if (!norm) continue;
+      for (const [key, aliases] of Object.entries(HEADER_ALIASES)) {
+        if ((aliases as string[]).includes(norm)) headerCells.push({ col: c, key });
+      }
+    }
+    if (headerCells.length > 0) { headerRowNumber = r; break; }
+  }
+  if (headerCells.length === 0) return [];
+
+  const students: Array<{ name: string; className: string; rollNo: string }> = [];
+  for (let r = headerRowNumber + 1; r <= sheet.rowCount; r++) {
+    const row = sheet.getRow(r);
+    const fields: Record<string, string> = {};
+    for (const h of headerCells) fields[h.key] = cellText(row.getCell(h.col).value);
+    const name = fields.name || '';
+    const className = fields.className || '-';
+    const rollNo = fields.rollNo || '';
     if (!name && !rollNo) continue;
-    students.push({ name: name || rollNo, className: className || '-', rollNo: rollNo || '' });
+    students.push({ name: name || rollNo, className, rollNo });
   }
   return students;
 }
@@ -74,13 +94,15 @@ export async function listDatasetOptions(): Promise<DatasetOption[]> {
   try {
     const templates = await listTemplates('student_dataset');
     for (const t of templates) {
-      const students = await parseDatasetTemplate(t);
-      if (students.length === 0) continue;
-      options.push({
-        key: `template:${t.id}`,
-        label: `${t.name || t.sourceFileName || 'Student Database'} (${students.length} students)`,
-        students,
-      });
+      try {
+        const students = await parseDatasetTemplate(t);
+        if (students.length === 0) continue;
+        options.push({
+          key: `template:${t.id}`,
+          label: `${t.name || t.sourceFileName || 'Student Database'} (${students.length} students)`,
+          students,
+        });
+      } catch { /* ignore this file */ }
     }
   } catch { /* ignore */ }
   return options;
@@ -122,4 +144,3 @@ export function buildDatasetRows(
   }
   return result;
 }
-
