@@ -42,10 +42,12 @@ import { toErrorMessage } from '@/utils/errors';
 import { formatDate } from '@/utils/format';
 import { downloadBlob } from '@/utils/download';
 
-const TYPE_OPTIONS = (Object.keys(DOCUMENT_TYPE_LABELS) as DocumentType[]).map(value => ({
-  value,
-  label: DOCUMENT_TYPE_LABELS[value],
-}));
+const TYPE_OPTIONS = (Object.keys(DOCUMENT_TYPE_LABELS) as DocumentType[])
+  .filter((value) => value !== 'source_file')
+  .map(value => ({
+    value,
+    label: DOCUMENT_TYPE_LABELS[value],
+  }));
 
 const EMPTY_UPLOAD = {
   file: null as File | null,
