@@ -691,6 +691,8 @@ export interface AppSettings {
   autoLockMinutes: number;
   /** Require an authenticated session before showing exam data. */
   requireAuth: boolean;
+  /** Block names selected for use across the app. null/undefined = all blocks. */
+  selectedBlockNames?: string[] | null;
 }
 
 // ============================================================================

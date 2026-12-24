@@ -217,4 +217,5 @@ export const defaultSettings = {
   defaultSemester: 1,
   autoLockMinutes: 15,
   requireAuth: true,
+  selectedBlockNames: null as string[] | null,
 };

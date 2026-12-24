@@ -28,6 +28,7 @@ import { FIXED_MAX_BENCHES, FIXED_ROOM_PRESETS } from '@/services/rooms/presets'
 import { useAsync } from '@/hooks/useAsync';
 import { useDebouncedValue } from '@/hooks/useUi';
 import { useAuthStore } from '@/stores/useAuthStore';
+import { useSettingsStore } from '@/stores/useSettingsStore';
 import { notify } from '@/stores/useUIStore';
 
 
@@ -157,18 +158,10 @@ export function RoomsPage() {
   const rooms = useMemo(() => roomsState.data ?? [], [roomsState.data]);
   const seededDefaultsRef = useRef(false);
 
-  const [selectedBlockNames, setSelectedBlockNames] = useState<string[] | null>(() => {
-    try {
-      const raw = localStorage.getItem('vpecf:selectedBlocks');
-      if (raw == null) return null; // null = all
-      const parsed = JSON.parse(raw);
-      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : null;
-    } catch { return null; }
-  });
-  useEffect(() => {
-    if (selectedBlockNames === null) localStorage.removeItem('vpecf:selectedBlocks');
-    else localStorage.setItem('vpecf:selectedBlocks', JSON.stringify(selectedBlockNames));
-  }, [selectedBlockNames]);
+  const settings = useSettingsStore((s) => s.settings);
+  const updateSettings = useSettingsStore((s) => s.update);
+  const selectedBlockNames = (settings.selectedBlockNames === undefined ? null : settings.selectedBlockNames) as string[] | null;
+  const setSelectedBlockNames = (next: string[] | null) => { void updateSettings({ selectedBlockNames: next } as any); };
 
   const visibleBlocks = useMemo(() => {
     if (selectedBlockNames === null) return blocks;
