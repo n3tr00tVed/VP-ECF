@@ -59,7 +59,7 @@ function FormPreview({
   supervisorName: string;
 }) {
   return (
-    <div id="attendance-form-preview" className="space-y-6">
+    <div id="attendance-form-preview" className="form-preview-print space-y-6">
       {groups.length === 0 ? (
         <EmptyState title="No students match the selected filters" description="Select a block, rooms or class to preview the attendance sheet." />
       ) : (

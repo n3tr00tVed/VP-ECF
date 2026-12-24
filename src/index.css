@@ -180,18 +180,15 @@
     break-after: auto;
   }
 
-  /* Attendance Sheet: print only the Form 17 preview */
-  body:has(#attendance-form-preview) #attendance-form-preview ~ * {
+  /* Form previews (Attendance Sheet / Door Copy): print only the form preview */
+  body:has(.form-preview-print) * {
     visibility: hidden !important;
   }
-  body:has(#attendance-form-preview) :not(#attendance-form-preview):not(#attendance-form-preview *) {
-    visibility: hidden !important;
-  }
-  body:has(#attendance-form-preview) #attendance-form-preview,
-  body:has(#attendance-form-preview) #attendance-form-preview * {
+  body:has(.form-preview-print) .form-preview-print,
+  body:has(.form-preview-print) .form-preview-print * {
     visibility: visible !important;
   }
-  body:has(#attendance-form-preview) #attendance-form-preview {
+  body:has(.form-preview-print) .form-preview-print {
     position: absolute;
     left: 0;
     top: 0;
@@ -199,10 +196,10 @@
     padding: 0;
     margin: 0;
   }
-  #attendance-form-preview > div {
+  .form-preview-print > div {
     break-after: page;
   }
-  #attendance-form-preview > div:last-child {
+  .form-preview-print > div:last-child {
     break-after: auto;
   }
 }
