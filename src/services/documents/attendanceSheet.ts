@@ -4,9 +4,9 @@
  * Matches the "CO Attendence sheet" workbook layout:
  *   - MSBTE header + institute/exam/room metadata
  *   - Table: Sr No | Exam Seat No | Main Answer Book | Suppliments | Signature
- *   - One worksheet per room.
+ *   - One worksheet per requested group (class or room).
  *
- * Driven purely by the saved seating arrangement.
+ * Driven purely by the saved seating arrangement or a selected student dataset.
  */
 
 import ExcelJS from 'exceljs';
@@ -39,31 +39,28 @@ function setCell(
   return cell;
 }
 
-export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: FieldMeta): Promise<Blob> {
+export interface AttendanceSheetGroup {
+  sheetName: string;
+  students: RowContext[];
+  blockLabel: string;
+  courseLabel: string;
+}
+
+/** Build one workbook with one Form 17 worksheet per group (room or class). */
+export async function buildAttendanceSheetGroupsWorkbook(
+  groups: AttendanceSheetGroup[],
+  meta: FieldMeta
+): Promise<Blob> {
   const workbook = new ExcelJS.Workbook();
-
-  // Group by class (separate sheet per class). Keep class order stable.
-  const groups = new Map<string, { className: string; students: RowContext[] }>();
-  for (const row of rows) {
-    const key = row.className?.trim() || 'Unassigned';
-    let g = groups.get(key);
-    if (!g) {
-      g = { className: key, students: [] };
-      groups.set(key, g);
-    }
-    g.students.push(row);
-  }
-
   const instName = institutionDisplayName(meta.settings.institutionName);
   const instCode = meta.settings.institutionCode?.trim() ?? '';
   const examName = meta.exam.name;
   const dateStr = formatDate(meta.exam.date);
   const timeStr = meta.exam.startTime ? to12Hour(meta.exam.startTime) : '';
 
-  for (const group of groups.values()) {
-    const sheetName = sanitizeSpreadsheetValue(group.className).replace(/[\\/*?:[\]]/g, '-').slice(0, 31) || 'Attendance';
+  for (const group of groups) {
+    const sheetName = sanitizeSpreadsheetValue(group.sheetName).replace(/[\\/*?:[\]]/g, '-').slice(0, 31) || 'Attendance';
     const sheet = workbook.addWorksheet(sheetName);
-    const roomNames = [...new Set(group.students.map((s) => s.room).filter(Boolean))].join(', ');
 
     // Column widths (match format)
     sheet.getColumn(1).width = 8;   // Sr No
@@ -77,10 +74,8 @@ export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: Fie
     setCell(sheet, 2, 1, 'Maharashtra State Board of Technical Education, Mumbai', { center: true, size: 12 });
 
     // Row 3: Report title
-    for (let c = 1; c <= 5; c++) {
-      setCell(sheet, 3, c, c === 1 ? 'Format for Attendance Report' : '', { center: true, bold: true, size: 12, border: true });
-    }
     sheet.mergeCells(3, 1, 3, 5);
+    setCell(sheet, 3, 1, 'Format for Attendance Report', { center: true, bold: true, size: 12, border: true });
 
     // Row 4
     setCell(sheet, 4, 1, `Name of Institute: ${instName}`);
@@ -89,13 +84,13 @@ export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: Fie
     // Row 5
     setCell(sheet, 5, 1, `Examination: ${examName}`);
     setCell(sheet, 5, 4, 'Year-Course-Master: ');
-    setCell(sheet, 5, 5, group.className);
+    setCell(sheet, 5, 5, group.courseLabel);
 
     // Row 6
     const dateTime = timeStr ? `Date: ${dateStr}  Time: ${timeStr}` : `Date: ${dateStr}  Time: `;
     setCell(sheet, 6, 1, dateTime);
     setCell(sheet, 6, 4, 'Examination Block No:');
-    setCell(sheet, 6, 5, meta.attendance?.blockLabel || roomNames || '-');
+    setCell(sheet, 6, 5, group.blockLabel || '-');
 
     // Row 7
     setCell(sheet, 7, 1, `Name of Subject: ${meta.attendance?.subjectName ?? ''}`);
@@ -125,17 +120,34 @@ export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: Fie
     }
 
     const footerStart = 10 + slotCount;
-    // Footer
     setCell(sheet, footerStart, 1, 'No. of Main Answer Books Used:');
     setCell(sheet, footerStart, 4, 'No. of Suppliments Used:');
-    // blank spacing rows
     setCell(sheet, footerStart + 2, 1, 'Signature of Block Supervisor');
     setCell(sheet, footerStart + 2, 4, 'Signature of Office-In-Charge');
 
-    // Print setup
     sheet.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
   }
 
   const buffer = await workbook.xlsx.writeBuffer();
   return new Blob([buffer], { type: XLSX_MIME });
+}
+
+/** Group rows by class and build one worksheet per class (engine default). */
+export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: FieldMeta): Promise<Blob> {
+  const groups = new Map<string, RowContext[]>();
+  for (const row of rows) {
+    const key = row.className?.trim() || 'Unassigned';
+    const list = groups.get(key) ?? [];
+    list.push(row);
+    groups.set(key, list);
+  }
+  return buildAttendanceSheetGroupsWorkbook(
+    [...groups.entries()].map(([className, students]) => ({
+      sheetName: className,
+      students,
+      courseLabel: className,
+      blockLabel: meta.attendance?.blockLabel ?? [...new Set(students.map((s) => s.room).filter(Boolean))].join(', '),
+    })),
+    meta
+  );
 }

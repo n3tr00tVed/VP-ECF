@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ExcelJS from 'exceljs';
+import PizZip from 'pizzip';
 import { Download, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -16,20 +17,21 @@ import { downloadBlob } from '@/utils/download';
 import { formatDate, to12Hour } from '@/utils/format';
 import { institutionDisplayName } from '@/utils/institution';
 import { buildRows, type FieldMeta, type RowContext } from '@/services/documents/context';
-import { buildAttendanceSheetWorkbook } from '@/services/documents/attendanceSheet';
+import { buildAttendanceSheetGroupsWorkbook } from '@/services/documents/attendanceSheet';
 import { fillXlsxTemplate } from '@/services/documents/xlsx';
 import { generateDocument } from '@/services/documents/engine';
-import { FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
+import { buildDatasetRows, listDatasetOptions, type DatasetOption } from '@/services/documents/studentDatasetRows';
+import { FIXED_MAX_BENCHES, FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
 import { getLatestArrangement } from '@/services/repositories/seating';
 import { listRooms } from '@/services/repositories/rooms';
 import { listTemplates } from '@/services/repositories/templates';
-import type { DocumentTemplate } from '@/types';
 
 /**
  * Attendance Sheet (MSBTE Form 17 — "Format for Attendance Report").
  *
- * Uses only the uploaded Attendance Sheet template; all default rooms are
- * pre-checked and can be toggled via checkboxes.
+ * Uses only the uploaded Attendance Sheet copy; each checked room produces its
+ * own sheet with "Examination Block No" replaced by that room. Student data can
+ * come from the seating arrangement or a selected Student Database.
  */
 
 const FORM_HEADERS = [
@@ -54,7 +56,7 @@ function escapeHtml(value: string): string {
 }
 
 async function renderUploadedTemplatePreview(
-  template: DocumentTemplate,
+  template: any,
   rows: RowContext[],
   meta: FieldMeta
 ): Promise<string> {
@@ -91,20 +93,16 @@ function FormPreview({
   instituteName,
   instituteCode,
   examination,
-  yearCourseMaster,
   dateTime,
-  blockLabel,
   subjectName,
   subjectCode,
   supervisorName,
 }: {
-  groups: Array<{ className: string; students: RowContext[] }>;
+  groups: Array<{ room: string; courseLabel: string; students: RowContext[] }>;
   instituteName: string;
   instituteCode: string;
   examination: string;
-  yearCourseMaster: string;
   dateTime: string;
-  blockLabel: string;
   subjectName: string;
   subjectCode: string;
   supervisorName: string;
@@ -112,12 +110,12 @@ function FormPreview({
   return (
     <div id="attendance-form-preview" className="form-preview-print space-y-6">
       {groups.length === 0 ? (
-        <EmptyState title="No students match the selected filters" description="Select rooms or a class to preview the attendance sheet." />
+        <EmptyState title="No students match the selected filters" description="Select rooms or a student dataset to preview the attendance sheet." />
       ) : (
         groups.map((group) => {
           const slotCount = Math.max(40, group.students.length);
           return (
-            <div key={group.className} className="rounded border border-slate-300 bg-white p-4 text-slate-900 shadow-sm">
+            <div key={group.room} className="rounded border border-slate-300 bg-white p-4 text-slate-900 shadow-sm">
               <p className="text-center text-[13px]">Maharashtra State Board of Technical Education, Mumbai</p>
               <div className="mt-2 border border-slate-800 text-center text-[13px] font-bold py-1">
                 Format for Attendance Report
@@ -126,9 +124,9 @@ function FormPreview({
                 <div>Name of Institute: <span className="font-medium">{instituteName}</span></div>
                 <div>Institute Code No.: <span className="font-medium">{instituteCode || '-'}</span></div>
                 <div>Examination: <span className="font-medium">{examination}</span></div>
-                <div>Year-Course-Master: <span className="font-medium">{yearCourseMaster}</span></div>
+                <div>Year-Course-Master: <span className="font-medium">{group.courseLabel}</span></div>
                 <div>{dateTime}</div>
-                <div>Examination Block No: <span className="font-medium">{blockLabel || '-'}</span></div>
+                <div>Examination Block No: <span className="font-medium">{group.room}</span></div>
                 <div>Name of Subject: <span className="font-medium">{subjectName}</span></div>
                 <div>Subject Code No.: <span className="font-medium">{subjectCode}</span></div>
                 <div>Name of Supervisor: <span className="font-medium">{supervisorName}</span></div>
@@ -185,8 +183,10 @@ export function AttendanceSheetPage() {
   );
   const templateState = useAsync(() => listTemplates('attendance_sheet'), []);
   const roomsState = useAsync(() => listRooms(), []);
+  const datasetState = useAsync(() => listDatasetOptions(), []);
   const templates = useMemo(() => templateState.data ?? [], [templateState.data]);
   const savedRooms = useMemo(() => roomsState.data ?? [], [roomsState.data]);
+  const datasetOptions: DatasetOption[] = useMemo(() => datasetState.data ?? [], [datasetState.data]);
   const arrangement = arrangementState.data;
 
   const roomNames = useMemo(() => {
@@ -203,6 +203,14 @@ export function AttendanceSheetPage() {
   }, [savedRooms]);
 
   const [roomsSelected, setRoomsSelected] = useState<string[]>(() => DEFAULT_ROOM_NAMES.slice());
+  const roomsInitRef = useRef(false);
+  useEffect(() => {
+    if (roomsInitRef.current || roomsState.loading || roomNames.length === 0) return;
+    roomsInitRef.current = true;
+    setRoomsSelected(roomNames.map((r) => r.value));
+  }, [roomNames, roomsState.loading]);
+
+  const [datasetKey, setDatasetKey] = useState('');
   const [className, setClassName] = useState('');
   const [templateId, setTemplateId] = useState('');
   const [subjectName, setSubjectName] = useState('');
@@ -213,7 +221,7 @@ export function AttendanceSheetPage() {
   const [examTime, setExamTime] = useState('');
   const [instituteName, setInstituteName] = useState('');
   const [instituteCode, setInstituteCode] = useState('');
-  const [uploadedPreviewHtml, setUploadedPreviewHtml] = useState<string>('');
+  const [uploadedPreviews, setUploadedPreviews] = useState<Array<{ room: string; html: string }>>([]);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -227,16 +235,7 @@ export function AttendanceSheetPage() {
     setInstituteCode(settings.institutionCode ?? '');
   }, [settings.institutionName, settings.institutionCode]);
 
-  useEffect(() => {
-    setClassName('');
-  }, [exam?.id]);
-
-  const roomsInitRef = useRef(false);
-  useEffect(() => {
-    if (roomsInitRef.current || roomsState.loading || roomNames.length === 0) return;
-    roomsInitRef.current = true;
-    setRoomsSelected(roomNames.map((r) => r.value));
-  }, [roomNames, roomsState.loading]);
+  useEffect(() => { setClassName(''); }, [exam?.id]);
 
   useEffect(() => {
     if (!templateId && templates.length > 0) {
@@ -248,6 +247,7 @@ export function AttendanceSheetPage() {
   const hasMappedUpload = Boolean(
     selectedTemplate?.sourceFileData && selectedTemplate.mapping && Object.keys(selectedTemplate.mapping.fields ?? {}).length > 0
   );
+  const selectedDataset = useMemo(() => datasetOptions.find((d) => d.key === datasetKey), [datasetOptions, datasetKey]);
 
   const scope = useMemo(() => arrangement ? buildRows(arrangement) : [], [arrangement]);
   const classOptions = useMemo(
@@ -255,73 +255,137 @@ export function AttendanceSheetPage() {
     [scope]
   );
 
-  const rows = useMemo(() => {
-    if (!arrangement) return [];
-    return buildRows(arrangement, {
-      rooms: roomsSelected.length > 0 ? roomsSelected : undefined,
-      className: className || undefined,
-    });
-  }, [arrangement, roomsSelected, className]);
-
-  const groups = useMemo(() => {
-    const map = new Map<string, RowContext[]>();
-    for (const row of rows) {
-      const key = row.className?.trim() || 'Unassigned';
-      const list = map.get(key) ?? [];
-      list.push(row);
-      map.set(key, list);
+  const chosenRooms = useMemo(() => {
+    const map = new Map<string, { name: string; id: string; block: string; capacity: number }>();
+    for (const rm of savedRooms as any[]) {
+      const name = rm.roomNumber || rm.name || rm.id;
+      if (name && roomsSelected.includes(name)) {
+        map.set(name, {
+          name,
+          id: rm.id,
+          block: rm.block || '',
+          capacity: Number(rm.capacity) || FIXED_MAX_BENCHES[name.toUpperCase()] || 40,
+        });
+      }
     }
-    return [...map.entries()].map(([classNameKey, students]) => ({ className: classNameKey, students }));
-  }, [rows]);
+    for (const name of roomsSelected) {
+      if (!map.has(name)) {
+        map.set(name, { name, id: name, block: '', capacity: FIXED_MAX_BENCHES[name.toUpperCase()] || 40 });
+      }
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  }, [savedRooms, roomsSelected]);
 
+  /** Per-room groups: Examination Block No is always the chosen room. */
+  const groups = useMemo(() => {
+    const datasetByRoom = selectedDataset
+      ? buildDatasetRows(selectedDataset.students, chosenRooms, 2, className)
+      : null;
+    return chosenRooms.map((room) => {
+      let students: RowContext[];
+      if (datasetByRoom) {
+        students = datasetByRoom.get(room.name) ?? [];
+      } else {
+        students = scope.filter((r) => {
+          if (r.room !== room.name && r.roomId !== room.name) return false;
+          if (className && !r.className.toUpperCase().startsWith(className.toUpperCase())) return false;
+          return true;
+        });
+      }
+      const courseLabel = className || [...new Set(students.map((s) => s.className).filter(Boolean))].join('/');
+      return { room: room.name, courseLabel, students };
+    });
+  }, [chosenRooms, selectedDataset, className, scope]);
+
+  const allRows = useMemo(() => groups.flatMap((g) => g.students), [groups]);
   const dateStr = formatDate(examDate || exam?.date || '');
   const timeStr = examTime ? to12Hour(examTime) : '';
   const dateTime = timeStr ? `Date: ${dateStr}  Time: ${timeStr}` : `Date: ${dateStr}  Time: `;
-  const roomNamesForLabel = [...new Set(rows.map((r) => r.room).filter(Boolean))].join(', ');
 
-  const meta = useMemo(() => ({
-    exam: { ...exam!, name: examination, date: examDate || exam?.date || '', startTime: examTime || undefined },
+  const makeMeta = (rows: RowContext[], room: string): FieldMeta => ({
+    exam: { ...exam!, name: examination, date: examDate || exam?.date || '', startTime: examTime || exam?.startTime || '' },
     settings,
     rows,
-    rooms: roomsSelected.length > 0 ? roomsSelected : undefined,
-    attendance: { subjectName, subjectCode, supervisorName, blockLabel: roomNamesForLabel },
-  } as FieldMeta), [exam, examination, examDate, examTime, settings, rows, roomsSelected, subjectName, subjectCode, supervisorName, roomNamesForLabel]);
+    rooms: [room],
+    attendance: { subjectName, subjectCode, supervisorName, blockLabel: room },
+  });
 
   useEffect(() => {
     let active = true;
-    setUploadedPreviewHtml('');
-    if (!hasMappedUpload || !selectedTemplate || rows.length === 0) return;
-    void renderUploadedTemplatePreview(selectedTemplate, rows, meta)
-      .then((html) => { if (active) setUploadedPreviewHtml(html); })
-      .catch(() => { if (active) setUploadedPreviewHtml(''); });
+    setUploadedPreviews([]);
+    if (!hasMappedUpload || !selectedTemplate || allRows.length === 0) return;
+    void (async () => {
+      const out: Array<{ room: string; html: string }> = [];
+      for (const g of groups) {
+        if (g.students.length === 0) continue;
+        try {
+          const html = await renderUploadedTemplatePreview(selectedTemplate, g.students, makeMeta(g.students, g.room));
+          if (html) out.push({ room: g.room, html });
+        } catch { /* ignore */ }
+      }
+      if (active) setUploadedPreviews(out);
+    })();
     return () => { active = false; };
-  }, [hasMappedUpload, selectedTemplate, rows, meta]);
+  }, [hasMappedUpload, selectedTemplate, groups]);
 
   async function handleDownload() {
     if (!selectedTemplate) {
       notify.error('Upload and select an Attendance Sheet copy first');
       return;
     }
-    if (rows.length === 0 || !arrangement) {
-      notify.error('No students match the selected filters');
+    const filledGroups = groups.filter((g) => g.students.length > 0);
+    if (filledGroups.length === 0) {
+      notify.error('No students found for the selected rooms/dataset');
       return;
     }
     setBusy(true);
     try {
-      if (hasMappedUpload) {
-        const result = await generateDocument({
-          exam: meta.exam,
-          settings,
-          arrangement,
-          type: 'attendance_sheet',
-          template: selectedTemplate,
-          generatedBy: 'Local user',
-          format: selectedTemplate.sourceFormat === 'pdf' ? 'pdf' : selectedTemplate.sourceFormat === 'docx' ? 'docx' : 'xlsx',
-          filters: { rooms: roomsSelected, className: className || undefined },
-        });
-        downloadBlob(result.blob, result.document.fileName);
+      if (hasMappedUpload && selectedTemplate.sourceFormat === 'xlsx') {
+        const zip = new PizZip();
+        for (const g of filledGroups) {
+          const blob = await fillXlsxTemplate(
+            base64ToArrayBuffer(selectedTemplate.sourceFileData || ''),
+            g.students,
+            selectedTemplate.mapping!,
+            makeMeta(g.students, g.room)
+          );
+          zip.file(`${g.room} - Attendance Sheet.xlsx`, await blob.arrayBuffer());
+        }
+        if (filledGroups.length === 1) {
+          const only = await fillXlsxTemplate(
+            base64ToArrayBuffer(selectedTemplate.sourceFileData || ''),
+            filledGroups[0].students,
+            selectedTemplate.mapping!,
+            makeMeta(filledGroups[0].students, filledGroups[0].room)
+          );
+          downloadBlob(only, `${filledGroups[0].room} - Attendance Sheet.xlsx`);
+        } else {
+          downloadBlob(new Blob([zip.generate({ type: 'blob' })], { type: 'application/zip' }), 'Attendance Sheets.zip');
+        }
+      } else if (hasMappedUpload && arrangement) {
+        for (const g of filledGroups) {
+          const result = await generateDocument({
+            exam: makeMeta(g.students, g.room).exam,
+            settings,
+            arrangement,
+            type: 'attendance_sheet',
+            template: selectedTemplate,
+            generatedBy: 'Local user',
+            format: selectedTemplate.sourceFormat === 'pdf' ? 'pdf' : 'docx',
+            filters: { rooms: [g.room], className: className || undefined },
+          });
+          downloadBlob(result.blob, `${g.room} - ${result.document.fileName}`);
+        }
       } else {
-        const blob = await buildAttendanceSheetWorkbook(rows, meta);
+        const blob = await buildAttendanceSheetGroupsWorkbook(
+          filledGroups.map((g) => ({
+            sheetName: g.room,
+            students: g.students,
+            blockLabel: g.room,
+            courseLabel: g.courseLabel,
+          })),
+          makeMeta(allRows, filledGroups[0].room)
+        );
         downloadBlob(blob, 'Attendance Sheet.xlsx');
       }
       notify.success('Attendance sheet downloaded');
@@ -338,7 +402,7 @@ export function AttendanceSheetPage() {
     <div className="space-y-6">
       <PageHeader
         title="Attendance Sheet"
-        description="MSBTE Form 17 — Format for Attendance Report using your uploaded copy. Sr No is the bench number; students sharing a bench share the same Sr No and the signature column stays blank."
+        description="Uses your uploaded Attendance Sheet copy. Each checked room becomes its own sheet with Examination Block No set to that room; choose a Student Database to build attendance from."
         actions={
           <div className="flex flex-wrap gap-2">
             <Link to="/templates?type=attendance_sheet">
@@ -347,7 +411,7 @@ export function AttendanceSheetPage() {
             <Button variant="outline" size="sm" onClick={() => window.print()}>
               <Printer className="h-4 w-4 mr-2" />Print preview
             </Button>
-            <Button size="sm" disabled={busy || rows.length === 0 || !selectedTemplate} onClick={() => void handleDownload()}>
+            <Button size="sm" disabled={busy || allRows.length === 0 || !selectedTemplate} onClick={() => void handleDownload()}>
               <Download className="h-4 w-4 mr-2" />Download Attendance Sheet
             </Button>
           </div>
@@ -356,7 +420,7 @@ export function AttendanceSheetPage() {
 
       <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="Form details & filters" description="Select rooms and fill the form header." />
+          <CardHeader title="Form details & filters" description="Select rooms and student data." />
           <CardBody className="space-y-3">
             <Select
               label="Attendance Copy"
@@ -371,6 +435,12 @@ export function AttendanceSheetPage() {
                 <Link className="underline" to="/templates?type=attendance_sheet">Upload one</Link>.
               </p>
             )}
+            <Select
+              label="Student Database"
+              value={datasetKey}
+              onChange={(e) => setDatasetKey(e.target.value)}
+              options={[{ value: '', label: 'Seating arrangement (default)' }, ...datasetOptions.map((d) => ({ value: d.key, label: d.label }))]}
+            />
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Rooms (all default rooms)</label>
               <div className="max-h-52 overflow-auto rounded-md border border-slate-300 bg-white p-2 space-y-1">
@@ -423,21 +493,26 @@ export function AttendanceSheetPage() {
           <CardHeader
             title="Attendance Report Preview"
             description={hasMappedUpload
-              ? `Using uploaded copy: ${selectedTemplate?.name ?? ''} · ${rows.length} student(s)`
-              : `${groups.length} sheet(s) · ${rows.length} student(s)`}
+              ? `Using uploaded copy: ${selectedTemplate?.name ?? ''} · ${allRows.length} student(s)`
+              : `${groups.filter((g) => g.students.length > 0).length} room sheet(s) · ${allRows.length} student(s)`}
           />
           <CardBody>
-            {hasMappedUpload && uploadedPreviewHtml ? (
-              <div id="attendance-form-preview" className="form-preview-print overflow-auto rounded border border-slate-300 bg-white p-4 text-slate-900" dangerouslySetInnerHTML={{ __html: uploadedPreviewHtml }} />
+            {hasMappedUpload && uploadedPreviews.length > 0 ? (
+              <div className="form-preview-print space-y-6">
+                {uploadedPreviews.map((p) => (
+                  <div key={p.room}>
+                    <p className="mb-1 text-xs font-medium text-slate-600">{p.room}</p>
+                    <div className="overflow-auto rounded border border-slate-300 bg-white p-4 text-slate-900" dangerouslySetInnerHTML={{ __html: p.html }} />
+                  </div>
+                ))}
+              </div>
             ) : (
               <FormPreview
                 groups={groups}
                 instituteName={instituteName}
                 instituteCode={instituteCode}
                 examination={examination}
-                yearCourseMaster={className || (groups.length === 1 ? groups[0].className : '')}
                 dateTime={dateTime}
-                blockLabel={roomNamesForLabel}
                 subjectName={subjectName}
                 subjectCode={subjectCode}
                 supervisorName={supervisorName}
