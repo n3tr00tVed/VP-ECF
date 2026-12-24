@@ -438,7 +438,8 @@ function buildFileName(input: {
 }): string {
   const parts = [input.exam.name, DOCUMENT_TYPE_LABELS[input.type]];
   if (input.filters.block) parts.push(`Block ${input.filters.block}`);
-  if (input.filters.room) parts.push(`Room ${input.filters.room}`);
+if (input.filters.rooms && input.filters.rooms.length > 0) parts.push(input.filters.rooms.length === 1 ? `Room ${input.filters.rooms[0]}` : `Rooms ${input.filters.rooms.join(' ')}`);
+  else if (input.filters.room) parts.push(`Room ${input.filters.room}`);
   if (input.filters.className) parts.push(input.filters.className);
   parts.push(`v${input.version}`);
   return sanitizeFileName(`${parts.join(' ')}.${EXTENSION_BY_FORMAT[input.format]}`);
@@ -456,9 +457,11 @@ function cleanFilter(value: string | undefined): string | undefined {
 /** Produce, persist and return a document built from the given arrangement. */
 export async function generateDocument(input: GenerateDocumentInput): Promise<GeneratedDocumentResult> {
   const { exam, settings, arrangement, type, template, generatedBy } = input;
+  const cleanRooms = (input.filters?.rooms || []).map((r) => (r ?? '').trim()).filter(Boolean);
   const filters: RowFilterOptions = {
     block: cleanFilter(input.filters?.block),
     room: cleanFilter(input.filters?.room),
+    rooms: cleanRooms.length > 0 ? cleanRooms : undefined,
     className: cleanFilter(input.filters?.className),
     minRollNo: cleanFilter(input.filters?.minRollNo),
     maxRollNo: cleanFilter(input.filters?.maxRollNo),
@@ -474,7 +477,8 @@ export async function generateDocument(input: GenerateDocumentInput): Promise<Ge
     settings,
     rows,
     block: filters.block,
-    room: filters.room,
+    room: filters.rooms?.length ? filters.rooms[0] : filters.room,
+    rooms: filters.rooms,
     templateLabel: template?.name,
   };
 
@@ -482,7 +486,7 @@ export async function generateDocument(input: GenerateDocumentInput): Promise<Ge
 
   const documentVersion = await nextDocumentVersion(exam.id, type, {
     block: filters.block,
-    room: filters.room,
+    room: filters.rooms?.length ? filters.rooms.join(',') : filters.room,
     className: filters.className,
   });
 

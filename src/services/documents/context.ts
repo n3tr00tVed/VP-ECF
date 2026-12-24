@@ -47,6 +47,7 @@ export interface RowContext {
 export interface RowFilterOptions {
   block?: string;
   room?: string;
+  rooms?: string[];
   className?: string;
   minRollNo?: string;
   maxRollNo?: string;
@@ -59,6 +60,7 @@ export interface FieldMeta {
   rows: RowContext[];
   block?: string;
   room?: string;
+  rooms?: string[];
   /** 1-based page number, when the renderer knows it (HTML/CSV page counters). */
   page?: number;
   /** Friendly label of the template used, surfaced through `TEMPLATE_LABEL`. */
@@ -111,6 +113,7 @@ function withinRollRange(value: string, min?: string, max?: string): boolean {
 export function buildRows(arrangement: SeatingArrangement, options: RowFilterOptions = {}): RowContext[] {
   const block = options.block?.trim();
   const room = options.room?.trim();
+  const rooms = (options.rooms || []).map((r) => r.trim()).filter(Boolean);
   const className = options.className?.trim();
   const minRollNo = options.minRollNo?.trim();
   const maxRollNo = options.maxRollNo?.trim();
@@ -118,7 +121,9 @@ export function buildRows(arrangement: SeatingArrangement, options: RowFilterOpt
   const rows: RowContext[] = [];
   for (const seater of arrangement.seaters) {
     if (block && seater.block !== block) continue;
-    if (room && seater.roomId !== room && seater.roomName !== room) continue;
+    if (rooms.length > 0) {
+      if (!rooms.includes(seater.roomId) && !rooms.includes(seater.roomName)) continue;
+    } else if (room && seater.roomId !== room && seater.roomName !== room) continue;
     if (className) {
       const deptCode = className.toUpperCase();
       const isDept = deptCode === 'IF' || deptCode === 'CO' || deptCode === 'TE';

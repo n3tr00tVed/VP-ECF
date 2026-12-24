@@ -109,7 +109,7 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
   );
 
   const [block, setBlock] = useState('');
-  const [room, setRoom] = useState('');
+  const [roomsSelected, setRoomsSelected] = useState<string[]>([]);
   const [className, setClassName] = useState('');
   const [minRollNo, setMinRollNo] = useState('');
   const [maxRollNo, setMaxRollNo] = useState('');
@@ -145,7 +145,7 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
   // Reset builder when exam/type changes to avoid generating from previous filled data.
   useEffect(() => {
     setBlock('');
-    setRoom('');
+    setRoomsSelected([]);
     setClassName('');
     setMinRollNo('');
     setMaxRollNo('');
@@ -211,12 +211,13 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
     if (!arrangement) return [];
     return buildRows(arrangement, {
       block: block || undefined,
-      room: room || undefined,
+      room: roomsSelected[0] || undefined,
+      rooms: roomsSelected.length > 0 ? roomsSelected : undefined,
       className: className || undefined,
       minRollNo: minRollNo || undefined,
       maxRollNo: maxRollNo || undefined,
     });
-  }, [arrangement, block, room, className, minRollNo, maxRollNo]);
+  }, [arrangement, block, roomsSelected, className, minRollNo, maxRollNo]);
 
   const rangeError = useMemo(() => {
     const min = minRollNo.trim();
@@ -234,10 +235,11 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
       settings,
       rows: previewRows,
       block: block || undefined,
-      room: room || undefined,
+      room: roomsSelected[0] || undefined,
+      rooms: roomsSelected.length > 0 ? roomsSelected : undefined,
       templateLabel: selectedTemplate?.name,
     });
-  }, [exam, settings, previewRows, showRowTable, block, room, selectedTemplate, type]);
+  }, [exam, settings, previewRows, showRowTable, block, roomsSelected, selectedTemplate, type]);
 
   /** Printable HTML of the history row being previewed ('' for PDF/DOCX/XLSX). */
   const historyPreviewHtml = previewing ? documentHtml(previewing) ?? '' : '';
@@ -258,7 +260,8 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
       arrangementState.setData(latestArrangement);
       const freshRows = buildRows(latestArrangement, {
         block: block || undefined,
-        room: room || undefined,
+        room: roomsSelected[0] || undefined,
+      rooms: roomsSelected.length > 0 ? roomsSelected : undefined,
         className: className || undefined,
         minRollNo: minRollNo.trim() || undefined,
         maxRollNo: maxRollNo.trim() || undefined,
@@ -278,7 +281,8 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
         template: isProvisional ? undefined : selectedTemplate,
         filters: {
           block: block || undefined,
-          room: room || undefined,
+          room: roomsSelected[0] || undefined,
+      rooms: roomsSelected.length > 0 ? roomsSelected : undefined,
           className: className || undefined,
           minRollNo: minRollNo.trim() || undefined,
           maxRollNo: maxRollNo.trim() || undefined,
@@ -373,7 +377,7 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
   /** "Edit" a stored version: reload its settings into the builder above. */
   function handleEditFrom(document: GeneratedDocument): void {
     setBlock(document.block ?? '');
-    setRoom(document.room ?? '');
+    setRoomsSelected(document.room ? [document.room] : []);
     setClassName(document.className ?? '');
     setMinRollNo(document.minRollNo ?? '');
     setMaxRollNo(document.maxRollNo ?? '');
@@ -395,7 +399,7 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
   /** "New document": clear the builder for a fresh generation. */
   function startNewDocument(): void {
     setBlock('');
-    setRoom('');
+    setRoomsSelected([]);
     setClassName('');
     setMinRollNo('');
     setMaxRollNo('');
@@ -572,18 +576,35 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
                 options={blockOptions}
                 onChange={(event) => {
                   setBlock(event.target.value);
-                  setRoom('');
+                  setRoomsSelected([]);
                 }}
               />
             )}
             {filters.room && (
-              <Select
-                label="Room"
-                placeholder="All rooms"
-                value={room}
-                options={roomOptions}
-                onChange={(event) => setRoom(event.target.value)}
-              />
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Rooms</label>
+                <div className="max-h-40 overflow-auto rounded-md border border-slate-300 bg-white p-2 space-y-1">
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input type="checkbox" checked={roomsSelected.length === 0} onChange={() => setRoomsSelected([])} />
+                    <span>All rooms</span>
+                  </label>
+                  {roomOptions.map((opt) => {
+                    const checked = roomsSelected.includes(String(opt.value));
+                    return (
+                      <label key={String(opt.value)} className="flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" checked={checked} onChange={(e) => {
+                          setRoomsSelected((cur) => {
+                            const set = new Set(cur);
+                            if (e.target.checked) set.add(String(opt.value)); else set.delete(String(opt.value));
+                            return Array.from(set);
+                          });
+                        }} />
+                        <span>{opt.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
             )}
             {filters.className && (
               <Select
