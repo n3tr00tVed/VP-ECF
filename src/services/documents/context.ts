@@ -65,6 +65,13 @@ export interface FieldMeta {
   page?: number;
   /** Friendly label of the template used, surfaced through `TEMPLATE_LABEL`. */
   templateLabel?: string;
+  /** Extra fields entered in the Attendance Sheet form (Form 17). */
+  attendance?: {
+    subjectName?: string;
+    subjectCode?: string;
+    supervisorName?: string;
+    blockLabel?: string;
+  };
 }
 
 /** Split a string into digit / non-digit chunks for natural ordering. */

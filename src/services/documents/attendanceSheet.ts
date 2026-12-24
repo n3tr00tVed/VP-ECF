@@ -95,14 +95,14 @@ export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: Fie
     const dateTime = timeStr ? `Date: ${dateStr}  Time: ${timeStr}` : `Date: ${dateStr}  Time: `;
     setCell(sheet, 6, 1, dateTime);
     setCell(sheet, 6, 4, 'Examination Block No:');
-    setCell(sheet, 6, 5, roomNames || '-');
+    setCell(sheet, 6, 5, meta.attendance?.blockLabel || roomNames || '-');
 
     // Row 7
-    setCell(sheet, 7, 1, 'Name of Subject: ');
-    setCell(sheet, 7, 4, 'Subject Code No.: ');
+    setCell(sheet, 7, 1, `Name of Subject: ${meta.attendance?.subjectName ?? ''}`);
+    setCell(sheet, 7, 4, `Subject Code No.: ${meta.attendance?.subjectCode ?? ''}`);
 
     // Row 8
-    setCell(sheet, 8, 1, 'Name of Supervisor: ');
+    setCell(sheet, 8, 1, `Name of Supervisor: ${meta.attendance?.supervisorName ?? ''}`);
 
     // Row 9 headers
     const headers = ['Sr. \nNo.', 'Exam. \nSeat No.', 'Sr. No. of Main \nAnswer Book', 'Sr. No. of  \nSuppliments Issued', 'Signature of the\nCandidate'];
@@ -116,7 +116,7 @@ export async function buildAttendanceSheetWorkbook(rows: RowContext[], meta: Fie
     for (let i = 0; i < slotCount; i++) {
       const r = 10 + i;
       const student = group.students[i];
-      setCell(sheet, r, 1, i + 1, { center: true, border: true });
+      setCell(sheet, r, 1, student?.bench ?? i + 1, { center: true, border: true });
       setCell(sheet, r, 2, student?.registerNumber ?? '', { center: true, border: true });
       setCell(sheet, r, 3, '', { center: true, border: true });
       setCell(sheet, r, 4, '', { center: true, border: true });
