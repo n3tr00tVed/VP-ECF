@@ -18,7 +18,7 @@ import { buildRows, type FieldMeta, type RowContext } from '@/services/documents
 import { buildDoorCopyWorkbook } from '@/services/documents/doorCopy';
 import { fillXlsxTemplate } from '@/services/documents/xlsx';
 import { generateDocument } from '@/services/documents/engine';
-import { listBlocks, listRooms } from '@/services/repositories/rooms';
+import { listRooms } from '@/services/repositories/rooms';
 import { getLatestArrangement } from '@/services/repositories/seating';
 import { listTemplates } from '@/services/repositories/templates';
 import type { DocumentTemplate } from '@/types';
@@ -151,14 +151,11 @@ export function DoorCopyPage() {
     [exam?.id]
   );
   const templateState = useAsync(() => listTemplates('door_copy'), []);
-  const blocksState = useAsync(() => listBlocks(), []);
   const roomsState = useAsync(() => listRooms(), []);
   const templates = useMemo(() => templateState.data ?? [], [templateState.data]);
-  const allBlocks = useMemo(() => blocksState.data ?? [], [blocksState.data]);
   const allRooms = useMemo(() => roomsState.data ?? [], [roomsState.data]);
   const arrangement = arrangementState.data;
 
-  const [blocksSelected, setBlocksSelected] = useState<string[]>([]);
   const [roomsSelected, setRoomsSelected] = useState<string[]>([]);
   const [className, setClassName] = useState('');
   const [templateId, setTemplateId] = useState('');
@@ -173,7 +170,6 @@ export function DoorCopyPage() {
   }, [exam?.id, exam?.name, exam?.academicYear, settings.defaultAcademicYear]);
 
   useEffect(() => {
-    setBlocksSelected([]);
     setRoomsSelected([]);
     setClassName('');
   }, [exam?.id]);
@@ -195,27 +191,22 @@ export function DoorCopyPage() {
     () => [...new Set(scope.map((r) => r.className).filter(Boolean))].sort().map((v) => ({ value: v, label: v })),
     [scope]
   );
-  const visibleRooms = useMemo(
-    () => allRooms.filter((rm: any) => blocksSelected.length === 0 || blocksSelected.includes(rm.block)),
-    [allRooms, blocksSelected]
-  );
   const roomOptions = useMemo(() => {
     const set = new Map<string, string>();
-    for (const rm of visibleRooms as any[]) {
+    for (const rm of allRooms as any[]) {
       const name = rm.roomNumber || rm.name || rm.id;
       if (name) set.set(name, rm.block ? `${rm.block} - ${name}` : name);
     }
-    return [...set.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
-  }, [visibleRooms]);
+    return [...set.entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true })).map(([value, label]) => ({ value, label }));
+  }, [allRooms]);
 
   const rows = useMemo(() => {
     if (!arrangement) return [];
     return buildRows(arrangement, {
-      blocks: blocksSelected.length > 0 ? blocksSelected : undefined,
       rooms: roomsSelected.length > 0 ? roomsSelected : undefined,
       className: className || undefined,
     });
-  }, [arrangement, blocksSelected, roomsSelected, className]);
+  }, [arrangement, roomsSelected, className]);
 
   const rooms = useMemo(() => {
     const map = new Map<string, { roomName: string; students: Row[] }>();
@@ -234,12 +225,10 @@ export function DoorCopyPage() {
     exam: { ...exam!, name: examName, academicYear, date: exam?.date ?? '' },
     settings,
     rows,
-    block: blocksSelected.length === 1 ? blocksSelected[0] : undefined,
-    blocks: blocksSelected.length > 0 ? blocksSelected : undefined,
     room: roomsSelected[0] || undefined,
     rooms: roomsSelected.length > 0 ? roomsSelected : undefined,
     className: className || undefined,
-  } as FieldMeta), [exam, examName, academicYear, settings, rows, blocksSelected, roomsSelected, className]);
+  } as FieldMeta), [exam, examName, academicYear, settings, rows, roomsSelected, className]);
 
   useEffect(() => {
     let active = true;
@@ -267,7 +256,7 @@ export function DoorCopyPage() {
           template: selectedTemplate,
           generatedBy: 'Local user',
           format: selectedTemplate.sourceFormat === 'pdf' ? 'pdf' : selectedTemplate.sourceFormat === 'docx' ? 'docx' : 'xlsx',
-          filters: { blocks: blocksSelected, rooms: roomsSelected, className: className || undefined },
+          filters: { rooms: roomsSelected, className: className || undefined },
         });
         downloadBlob(result.blob, result.document.fileName);
       } else {
@@ -304,7 +293,7 @@ export function DoorCopyPage() {
 
       <div className="grid gap-6 lg:grid-cols-[320px_minmax(0,1fr)]">
         <Card>
-          <CardHeader title="Door Copy filters" description="Choose blocks and rooms from Blocks & Rooms." />
+          <CardHeader title="Door Copy filters" description="Choose rooms from Blocks & Rooms." />
           <CardBody className="space-y-3">
             <Select
               label="Template"
@@ -312,32 +301,6 @@ export function DoorCopyPage() {
               onChange={(e) => setTemplateId(e.target.value)}
               options={[{ value: '', label: 'Built-in Door Copy format' }, ...templates.map((t) => ({ value: t.id, label: t.name || t.sourceFileName || t.id }))]}
             />
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Blocks (all)</label>
-              <div className="max-h-40 overflow-auto rounded-md border border-slate-300 bg-white p-2 space-y-1">
-                <label className="flex items-center gap-2 text-sm text-slate-700">
-                  <input type="checkbox" checked={blocksSelected.length === 0} onChange={() => { setBlocksSelected([]); setRoomsSelected([]); }} />
-                  <span>All blocks</span>
-                </label>
-                {allBlocks.map((b: any) => {
-                  const checked = blocksSelected.includes(b.name);
-                  return (
-                    <label key={b.id} className="flex items-center gap-2 text-sm text-slate-700">
-                      <input type="checkbox" checked={checked} onChange={(e) => {
-                        setBlocksSelected((cur) => {
-                          const set = new Set(cur);
-                          if (e.target.checked) set.add(b.name); else set.delete(b.name);
-                          return Array.from(set);
-                        });
-                        setRoomsSelected([]);
-                      }} />
-                      <span>{b.name}</span>
-                    </label>
-                  );
-                })}
-                {allBlocks.length === 0 && <div className="text-xs text-slate-500">No blocks found in Blocks & Rooms</div>}
-              </div>
-            </div>
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Rooms</label>
               <div className="max-h-40 overflow-auto rounded-md border border-slate-300 bg-white p-2 space-y-1">
