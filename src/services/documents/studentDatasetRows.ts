@@ -45,25 +45,33 @@ async function parseDatasetTemplate(template: DocumentTemplate): Promise<Array<{
 
   // Map header names to column indices using the first non-empty row.
   let headerRowNumber = 1;
-  const headerCells: Array<{ col: number; key: string }> = [];
+  const headerCells: Array<{ col: number; key: string; priority: number }> = [];
   for (let r = 1; r <= Math.min(sheet.rowCount, 10); r++) {
     const row = sheet.getRow(r);
     for (let c = 1; c <= Math.max(row.cellCount, sheet.columnCount); c++) {
       const norm = normalizeHeader(row.getCell(c).value);
       if (!norm) continue;
       for (const [key, aliases] of Object.entries(HEADER_ALIASES)) {
-        if ((aliases as string[]).includes(norm)) headerCells.push({ col: c, key });
+        const priority = (aliases as string[]).indexOf(norm);
+        if (priority >= 0) headerCells.push({ col: c, key, priority });
       }
     }
     if (headerCells.length > 0) { headerRowNumber = r; break; }
   }
   if (headerCells.length === 0) return [];
 
+  // Keep the best-matching column per field (e.g. "Roll No" over "Enrollment No").
+  const bestColumns = new Map<string, { col: number; priority: number }>();
+  for (const h of headerCells) {
+    const current = bestColumns.get(h.key);
+    if (!current || h.priority < current.priority) bestColumns.set(h.key, { col: h.col, priority: h.priority });
+  }
+
   const students: Array<{ name: string; className: string; rollNo: string }> = [];
   for (let r = headerRowNumber + 1; r <= sheet.rowCount; r++) {
     const row = sheet.getRow(r);
     const fields: Record<string, string> = {};
-    for (const h of headerCells) fields[h.key] = cellText(row.getCell(h.col).value);
+    for (const [key, best] of bestColumns.entries()) fields[key] = cellText(row.getCell(best.col).value);
     const name = fields.name || '';
     const className = fields.className || '-';
     const rollNo = fields.rollNo || '';
