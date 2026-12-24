@@ -157,6 +157,30 @@ export function RoomsPage() {
   const rooms = useMemo(() => roomsState.data ?? [], [roomsState.data]);
   const seededDefaultsRef = useRef(false);
 
+  const [selectedBlockNames, setSelectedBlockNames] = useState<string[] | null>(() => {
+    try {
+      const raw = localStorage.getItem('vpecf:selectedBlocks');
+      if (raw == null) return null; // null = all
+      const parsed = JSON.parse(raw);
+      return Array.isArray(parsed) ? parsed.filter((x) => typeof x === 'string') : null;
+    } catch { return null; }
+  });
+  useEffect(() => {
+    if (selectedBlockNames === null) localStorage.removeItem('vpecf:selectedBlocks');
+    else localStorage.setItem('vpecf:selectedBlocks', JSON.stringify(selectedBlockNames));
+  }, [selectedBlockNames]);
+
+  const visibleBlocks = useMemo(() => {
+    if (selectedBlockNames === null) return blocks;
+    const set = new Set(selectedBlockNames);
+    return blocks.filter((b) => set.has(b.name));
+  }, [blocks, selectedBlockNames]);
+  const visibleRooms = useMemo(() => {
+    if (selectedBlockNames === null) return rooms;
+    const set = new Set(selectedBlockNames);
+    return rooms.filter((r) => set.has(r.block));
+  }, [rooms, selectedBlockNames]);
+
   useEffect(() => {
     if (seededDefaultsRef.current) return;
     if (!canManage) return;
@@ -224,14 +248,14 @@ export function RoomsPage() {
 
   const filteredRooms = useMemo(() => {
     const term = debouncedSearch.trim().toLowerCase();
-    return rooms.filter(room => {
+    return visibleRooms.filter(room => {
       if (blockFilter !== 'all' && room.block !== blockFilter) return false;
       if (!term) return true;
       return `${room.roomNumber} ${room.name} ${room.block} ${room.building ?? ''}`
         .toLowerCase()
         .includes(term);
     });
-  }, [rooms, blockFilter, debouncedSearch]);
+  }, [visibleRooms, blockFilter, debouncedSearch]);
 
   const capacitySummary = useMemo(() => {
     const activeRooms = filteredRooms.filter(room => room.isActive);
@@ -246,8 +270,8 @@ export function RoomsPage() {
   }, [filteredRooms]);
 
   const blockOptions = useMemo(
-    () => blocks.map(block => ({ value: block.name, label: block.name })),
-    [blocks]
+    () => visibleBlocks.map(block => ({ value: block.name, label: block.name })),
+    [visibleBlocks]
   );
 
   const filterOptions = useMemo(
@@ -687,12 +711,34 @@ export function RoomsPage() {
                 }
               />
             ) : (
+              <div className="space-y-2">
+                <div className="flex flex-wrap gap-2 text-xs">
+                  <button type="button" className="text-blue-600 hover:underline" onClick={() => setSelectedBlockNames(null)}>Select all</button>
+                  <button type="button" className="text-slate-600 hover:underline" onClick={() => setSelectedBlockNames([])}>Clear selection</button>
+                  {selectedBlockNames !== null && <span className="text-slate-500">Showing selected blocks only</span>}
+                </div>
               <ul className="divide-y divide-slate-100">
                 {blocks.map(block => {
                   const roomCount = countRoomsForBlock(rooms, block);
+                  const checked = selectedBlockNames === null ? true : selectedBlockNames.includes(block.name);
                   return (
                     <li key={block.id} className="flex items-start justify-between gap-3 py-2">
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex items-start gap-2">
+                        <input
+                          type="checkbox"
+                          className="mt-1"
+                          checked={checked}
+                          onChange={(e) => {
+                            const allNames = blocks.map((b) => b.name);
+                            const current = new Set(selectedBlockNames === null ? allNames : selectedBlockNames);
+                            if (e.target.checked) current.add(block.name); else current.delete(block.name);
+                            // if all selected, store null (meaning all)
+                            const next = Array.from(current);
+                            setSelectedBlockNames(next.length === allNames.length ? null : next);
+                          }}
+                          title="Use this block"
+                        />
+                        <div>
                         <p className="flex items-center gap-2 text-sm font-medium text-slate-800">
                           {block.name}
                           <Badge tone={roomCount > 0 ? 'primary' : 'neutral'}>
@@ -702,6 +748,7 @@ export function RoomsPage() {
                         {block.description && (
                           <p className="mt-0.5 text-xs text-slate-500">{block.description}</p>
                         )}
+                        </div>
                       </div>
                       <Button
                         variant="ghost"
@@ -720,6 +767,7 @@ export function RoomsPage() {
                   );
                 })}
               </ul>
+              </div>
             )}
           </CardBody>
         </Card>
