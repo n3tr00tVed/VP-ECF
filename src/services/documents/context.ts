@@ -46,6 +46,7 @@ export interface RowContext {
 /** Filtering applied before a document is produced. */
 export interface RowFilterOptions {
   block?: string;
+  blocks?: string[];
   room?: string;
   rooms?: string[];
   className?: string;
@@ -59,6 +60,7 @@ export interface FieldMeta {
   settings: AppSettings;
   rows: RowContext[];
   block?: string;
+  blocks?: string[];
   room?: string;
   rooms?: string[];
   /** 1-based page number, when the renderer knows it (HTML/CSV page counters). */
@@ -119,6 +121,7 @@ function withinRollRange(value: string, min?: string, max?: string): boolean {
  */
 export function buildRows(arrangement: SeatingArrangement, options: RowFilterOptions = {}): RowContext[] {
   const block = options.block?.trim();
+  const blocks = (options.blocks || []).map((b) => b.trim()).filter(Boolean);
   const room = options.room?.trim();
   const rooms = (options.rooms || []).map((r) => r.trim()).filter(Boolean);
   const className = options.className?.trim();
@@ -127,7 +130,9 @@ export function buildRows(arrangement: SeatingArrangement, options: RowFilterOpt
 
   const rows: RowContext[] = [];
   for (const seater of arrangement.seaters) {
-    if (block && seater.block !== block) continue;
+    if (blocks.length > 0) {
+      if (!blocks.includes(seater.block)) continue;
+    } else if (block && seater.block !== block) continue;
     if (rooms.length > 0) {
       if (!rooms.includes(seater.roomId) && !rooms.includes(seater.roomName)) continue;
     } else if (room && seater.roomId !== room && seater.roomName !== room) continue;

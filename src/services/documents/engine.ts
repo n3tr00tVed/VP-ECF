@@ -376,11 +376,12 @@ async function produceFile(input: ProduceInput): Promise<{ blob: Blob; format: D
     );
     const source = base64ToArrayBuffer(template.sourceFileData);
 
-    // Known college formats: generate using format-specific builders that match the provided formats.
-    if (type === 'door_copy' && template.sourceFormat === 'xlsx') {
+    // Known college formats (unmapped): reproduce using format-specific builders.
+    // Uploaded templates with a field mapping are filled as-is to preserve their format.
+    if (type === 'door_copy' && template.sourceFormat === 'xlsx' && !hasMapping) {
       return { blob: await buildDoorCopyWorkbook(rows, meta), format: 'xlsx' };
     }
-    if (type === 'attendance_sheet' && template.sourceFormat === 'xlsx') {
+    if (type === 'attendance_sheet' && template.sourceFormat === 'xlsx' && !hasMapping) {
       return { blob: await buildAttendanceSheetWorkbook(rows, meta), format: 'xlsx' };
     }
     if (type === 'gate_copy') {
@@ -460,6 +461,7 @@ export async function generateDocument(input: GenerateDocumentInput): Promise<Ge
   const cleanRooms = (input.filters?.rooms || []).map((r) => (r ?? '').trim()).filter(Boolean);
   const filters: RowFilterOptions = {
     block: cleanFilter(input.filters?.block),
+    blocks: (input.filters?.blocks || []).map((b) => (b ?? '').trim()).filter(Boolean),
     room: cleanFilter(input.filters?.room),
     rooms: cleanRooms.length > 0 ? cleanRooms : undefined,
     className: cleanFilter(input.filters?.className),
@@ -477,6 +479,7 @@ export async function generateDocument(input: GenerateDocumentInput): Promise<Ge
     settings,
     rows,
     block: filters.block,
+    blocks: filters.blocks,
     room: filters.rooms?.length ? filters.rooms[0] : filters.room,
     rooms: filters.rooms,
     templateLabel: template?.name,

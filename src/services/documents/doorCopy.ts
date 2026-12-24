@@ -74,7 +74,7 @@ export async function buildDoorCopyWorkbook(rows: RowContext[], meta: FieldMeta)
   }
 
   for (const room of rooms.values()) {
-    const groups = Math.max(1, Math.ceil(room.students.length / ROWS_PER_GROUP));
+    const groups = Math.max(3, Math.ceil(room.students.length / ROWS_PER_GROUP));
     // Columns: group g occupies (2 + g*3 … 2 + g*3 + 2) → BENCH COURSE ROLL NO.
     const lastColumn = FIRST_COLUMN + groups * 3 - 1;
     const sheetName = sanitizeSpreadsheetValue(`${room.roomName}`).replace(/[\\/*?:[\]]/g, '-').slice(0, 31);
