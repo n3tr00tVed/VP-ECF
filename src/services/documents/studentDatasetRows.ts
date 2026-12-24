@@ -73,14 +73,18 @@ async function parseDatasetTemplate(template: DocumentTemplate): Promise<Array<{
   return students;
 }
 
-/** All available student datasets: imported student batches + uploaded student database files. */
+/** All available student datasets: imported batches + uploaded student database files.
+ *  Deduplicated by name so repeated uploads of the same file appear only once
+ *  (the active/newest uploaded version wins). */
 export async function listDatasetOptions(): Promise<DatasetOption[]> {
-  const options: DatasetOption[] = [];
+  const byName = new Map<string, DatasetOption>();
+  const keyFor = (name: string) => name.trim().toLowerCase().replace(/\.(xlsx|xls|csv)$/i, '');
+
   try {
     const datasets: StudentDataset[] = await listDatasets();
-    for (const ds of datasets) {
+    for (const ds of [...datasets].sort((a, b) => b.uploadedAt.localeCompare(a.uploadedAt))) {
       const { rows } = await listStudents({ datasetId: ds.id }, { pageSize: 10000 });
-      options.push({
+      const opt: DatasetOption = {
         key: `dataset:${ds.id}`,
         label: `${ds.name} (${ds.totalStudents} students)`,
         students: rows.map((s: any) => ({
@@ -88,24 +92,31 @@ export async function listDatasetOptions(): Promise<DatasetOption[]> {
           className: s.className || s.class || s.department + (s.semester ?? '') + 'K' || '-',
           rollNo: s.rollNumber || s.rollNo || s.registerNumber || '',
         })),
-      });
+      };
+      byName.set(keyFor(ds.name), opt);
     }
   } catch { /* ignore */ }
+
   try {
     const templates = await listTemplates('student_dataset');
-    for (const t of templates) {
+    const active = templates
+      .filter((t) => t.isActive !== false)
+      .sort((a, b) => (b.version ?? 1) - (a.version ?? 1) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));
+    for (const t of active) {
       try {
         const students = await parseDatasetTemplate(t);
         if (students.length === 0) continue;
-        options.push({
+        const name = t.name || t.sourceFileName || 'Student Database';
+        byName.set(keyFor(name), {
           key: `template:${t.id}`,
-          label: `${t.name || t.sourceFileName || 'Student Database'} (${students.length} students)`,
+          label: `${name} (${students.length} students)`,
           students,
         });
       } catch { /* ignore this file */ }
     }
   } catch { /* ignore */ }
-  return options;
+
+  return [...byName.values()];
 }
 
 /** Convert dataset students into printable seat rows for selected rooms. */
