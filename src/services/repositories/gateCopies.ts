@@ -32,6 +32,7 @@ export async function saveGateCopyConfig(
     toTime: input.toTime || '',
     academicYear: input.academicYear?.trim() || undefined,
     studentDatasetTemplateId: ((input as any).studentDatasetTemplateId || (existing as any)?.studentDatasetTemplateId || '').trim() || undefined,
+    dataRows: Array.isArray((input as any).dataRows) ? (input as any).dataRows : (existing as any)?.dataRows,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     createdBy: input.createdBy ?? existing?.createdBy,

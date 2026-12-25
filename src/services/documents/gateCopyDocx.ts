@@ -5,7 +5,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore';
 import { getRoomsByIds } from '@/services/repositories/rooms';
 import { resolveTemplate } from '@/services/repositories/templates';
 
-type Group = { department: string; date: string; time: string; term: string; courseYear?: string; studentsPerBench?: number; rows: RowContext[] };
+type Group = { department: string; date: string; time: string; term: string; courseYear?: string; studentsPerBench?: number; seatNoOverride?: string; totalOverride?: string; rows: RowContext[] };
 
 export const DEPARTMENT_NAMES: Record<string, string> = {
   IF: 'Information Technology',
@@ -37,9 +37,11 @@ function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
     const term = /SUMMER/i.test(String(meta.exam.name || '')) ? 'SUMMER' : 'WINTER';
     const courseYear = (meta as any).courseYear as string | undefined;
     const studentsPerBench = (meta as any).studentsPerBench as number | undefined;
+    const seatNoOverride = (meta as any).seatNoOverride as string | undefined;
+    const totalOverride = (meta as any).totalOverride as string | undefined;
     const key = `${dept}__${date}__${time}__${term}__${courseYear || ''}__${studentsPerBench || ''}`;
     let g = map.get(key);
-    if (!g) { g = { department: departmentFullName(dept), date, time, term, courseYear, studentsPerBench, rows: [] }; map.set(key, g); }
+    if (!g) { g = { department: departmentFullName(dept), date, time, term, courseYear, studentsPerBench, seatNoOverride, totalOverride, rows: [] }; map.set(key, g); }
     g.rows.push(row);
   }
   return [...map.values()];
@@ -280,7 +282,9 @@ export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[
           const row = finalRows[i]!;
           const cells = Array.from(row.getElementsByTagNameNS(W, 'tc'));
           const src = summary[i];
-          const vals = src ? [String(i + 1), src.room, src.className, src.seatRange, String(src.total)] : ['', '', '', '', ''];
+          let vals = src ? [String(i + 1), src.room, src.className, src.seatRange, String(src.total)] : ['', '', '', '', ''];
+          if (i === 0 && g.seatNoOverride) vals[3] = g.seatNoOverride;
+          if (i === 0 && g.totalOverride) vals[4] = g.totalOverride;
           for (let c = 0; c < cells.length; c++) setCellText(cells[c]!, vals[c] ?? '', W);
         }
       }

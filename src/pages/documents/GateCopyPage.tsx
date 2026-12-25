@@ -15,7 +15,7 @@ import { buildCombinedGateCopyDocx, summarizeGateCopyRows, departmentFullName } 
 import { notify } from '@/stores/useUIStore';
 import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
-import type { GateCopyConfig, Room } from '@/types';
+import type { GateCopyConfig, GateCopyDataRow, Room } from '@/types';
 import { listGateCopyConfigs, saveGateCopyConfig, deleteGateCopyConfig } from '@/services/repositories/gateCopies';
 import { listActiveTemplates } from '@/services/repositories/templates';
 import { listRooms } from '@/services/repositories/rooms';
@@ -52,9 +52,18 @@ function fmtTime(v: string) {
   return `${hh}:${mm} ${ap}`;
 }
 
+function newDataRow(partial: Partial<GateCopyDataRow> = {}): GateCopyDataRow {
+  return { id: newId(), date: '', fromTime: '', toTime: '', courseYear: '', ...partial };
+}
+
+function dataRowsFor(cfg: GateCopyConfig): GateCopyDataRow[] {
+  if (cfg.dataRows && cfg.dataRows.length > 0) return cfg.dataRows;
+  return [newDataRow({ date: cfg.date, fromTime: cfg.fromTime, toTime: cfg.toTime, courseYear: cfg.courseYear || '' })];
+}
+
 function makeNew(userId?: string): GateCopyConfig {
   const now = new Date().toISOString();
-  return { id: newId(), name: 'Gate Copy', department: '', term: 'WINTER', studentsPerBench: 1, date: '', fromTime: '', toTime: '', blocks: [], createdAt: now, updatedAt: now, createdBy: userId };
+  return { id: newId(), name: 'Gate Copy', department: '', term: 'WINTER', studentsPerBench: 1, date: '', fromTime: '', toTime: '', blocks: [], dataRows: [newDataRow()], createdAt: now, updatedAt: now, createdBy: userId };
 }
 
 function GateCopyFormatPreview({
@@ -195,16 +204,18 @@ export function GateCopyPage() {
         let rows = await resolveGateCopyRows(cfg, base, allRooms);
         if (previewClass) rows = rows.filter((r:any) => String(r.className).toUpperCase() === previewClass.toUpperCase());
         if (rows.length === 0) continue;
-        const summary = summarizeGateCopyRows(rows as any, {}, cfg.courseYear, Number(cfg.studentsPerBench ?? 1) as any);
-        const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : '');
-        sections.push({
-          key: cfg.id || `draft-${idx}`,
-          department: cfg.department || previewDept || 'All Departments',
-          date: formatSlashDate(cfg.date || exam?.date || ''),
-          time: time || (exam?.startTime && exam?.endTime ? `${fmtTime(exam.startTime)} TO ${fmtTime(exam.endTime)}` : ''),
-          term: cfg.term || 'WINTER',
-          rows: summary,
-        });
+        for (const dataRow of dataRowsFor(cfg)) {
+          const summary = summarizeGateCopyRows(rows as any, {}, dataRow.courseYear || cfg.courseYear, Number(cfg.studentsPerBench ?? 1) as any);
+          const time = dataRow.fromTime && dataRow.toTime ? `${fmtTime(dataRow.fromTime)} TO ${fmtTime(dataRow.toTime)}` : (dataRow.fromTime ? fmtTime(dataRow.fromTime) : '');
+          sections.push({
+            key: dataRow.id || `${cfg.id || `draft-${idx}`}-${dataRow.date}-${dataRow.courseYear}`,
+            department: cfg.department || previewDept || 'All Departments',
+            date: formatSlashDate(dataRow.date || cfg.date || exam?.date || ''),
+            time: time || (exam?.startTime && exam?.endTime ? `${fmtTime(exam.startTime)} TO ${fmtTime(exam.endTime)}` : ''),
+            term: cfg.term || 'WINTER',
+            rows: summary,
+          });
+        }
       }
       if (active) setPreviewSections(sections);
     })();
@@ -247,9 +258,12 @@ export function GateCopyPage() {
         const parts = [cfg.department, ...(cfg.blocks ?? []), ...(((cfg as any).rooms) ?? [])].filter(Boolean);
         throw new Error(`No students match "${cfg.name || 'Gate Copy'}"${parts.length ? ` (${parts.join(', ')})` : ''}. Check its department, block and room filters.`);
       }
-      const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : cfg.toTime ? fmtTime(cfg.toTime) : '');
-      const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: cfg.courseYear, studentsPerBench: cfg.studentsPerBench } as any;
-      built.push({ rows, meta, cfg });
+      for (const row of dataRowsFor(cfg)) {
+        const time = row.fromTime && row.toTime ? `${fmtTime(row.fromTime)} TO ${fmtTime(row.toTime)}` : (row.fromTime ? fmtTime(row.fromTime) : row.toTime ? fmtTime(row.toTime) : '');
+        const sectionCfg = { ...cfg, date: row.date || cfg.date, fromTime: row.fromTime || cfg.fromTime, toTime: row.toTime || cfg.toTime, courseYear: row.courseYear || cfg.courseYear };
+        const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: sectionCfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: sectionCfg.courseYear, studentsPerBench: cfg.studentsPerBench, seatNoOverride: row.seatNo, totalOverride: row.total } as any;
+        built.push({ rows, meta, cfg: sectionCfg });
+      }
     }
     return built;
   }
@@ -423,6 +437,79 @@ export function GateCopyPage() {
               <Input label="Date" type="date" value={draft.date} onChange={(e) => updateDraft({ date: e.target.value })} />
               <Input label="From" type="time" value={draft.fromTime} onChange={(e) => updateDraft({ fromTime: e.target.value })} />
               <Input label="To" type="time" value={draft.toTime} onChange={(e) => updateDraft({ toTime: e.target.value })} />
+            </div>
+
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <div>
+                  <div className="text-sm font-medium text-slate-800">Gate Copy Data Rows</div>
+                  <div className="text-xs text-slate-500">Each row becomes a section in the generated seating arrangement. Set Course &amp; Year (e.g. IF3K-A/B) to stack roll ranges with &ldquo;,&amp;&rdquo;.</div>
+                </div>
+                <Button variant="outline" size="sm" onClick={() => updateDraft({ dataRows: [...dataRowsFor(draft), newDataRow()] })}><Plus className="h-4 w-4 mr-1" />Add row</Button>
+              </div>
+              <div className="overflow-auto rounded-lg border border-slate-200">
+                <table className="min-w-full text-sm">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Date</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">From</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">To</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Course &amp; Year (combined)</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Seat No.</th>
+                      <th className="px-3 py-2 text-left font-medium text-slate-600">Total</th>
+                      <th className="px-3 py-2 w-12"></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {dataRowsFor(draft).map((row, idx) => {
+                      const computed = previewSections.find((s) => s.key === row.id);
+                      const seatText = row.seatNo || (computed ? computed.rows.map((r:any) => r.seatRange).join('\n') : '');
+                      const totalText = row.total || (computed ? computed.rows.map((r:any) => r.total).join(' + ') : '');
+                      const updateRow = (patch: Partial<GateCopyDataRow>) => {
+                        const list = dataRowsFor(draft);
+                        list[idx] = { ...list[idx]!, ...patch };
+                        updateDraft({ dataRows: list });
+                      };
+                      return (
+                        <tr key={row.id} className="border-t border-slate-100">
+                          <td className="px-2 py-1.5"><input type="date" className="app-input !py-1.5" value={row.date || ''} onChange={(e) => updateRow({ date: e.target.value })} /></td>
+                          <td className="px-2 py-1.5"><input type="time" className="app-input !py-1.5 w-28" value={row.fromTime || ''} onChange={(e) => updateRow({ fromTime: e.target.value })} /></td>
+                          <td className="px-2 py-1.5"><input type="time" className="app-input !py-1.5 w-28" value={row.toTime || ''} onChange={(e) => updateRow({ toTime: e.target.value })} /></td>
+                          <td className="px-2 py-1.5">
+                            <input list="gatecopy-row-course-year" className="app-input !py-1.5" value={row.courseYear || ''} onChange={(e) => updateRow({ courseYear: e.target.value })} placeholder="e.g. IF3K-A/B" />
+                          </td>
+                          <td className="px-2 py-1.5"><textarea rows={2} className="app-input !py-1 whitespace-pre-line" value={seatText} onChange={(e) => updateRow({ seatNo: e.target.value })} placeholder="Auto" /></td>
+                          <td className="px-2 py-1.5"><input className="app-input !py-1.5 w-20" value={totalText} onChange={(e) => updateRow({ total: e.target.value })} placeholder="Auto" /></td>
+                          <td className="px-2 py-1.5 text-right">
+                            {dataRowsFor(draft).length > 1 && (
+                              <button type="button" className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => updateDraft({ dataRows: dataRowsFor(draft).filter((_, i) => i !== idx) })}><Trash2 className="h-4 w-4" /></button>
+                            )}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+                <datalist id="gatecopy-row-course-year">
+                  {Array.from(new Set([
+                    ...previewRows.map((r:any) => r.className).filter(Boolean),
+                    ...datasetOptions.flatMap((d) => d.students.map((s) => s.className)).filter(Boolean),
+                  ])).sort().map((v:any) => <option key={String(v)} value={String(v)} />)}
+                  {(() => {
+                    const names = Array.from(new Set([
+                      ...previewRows.map((r:any) => r.className).filter(Boolean),
+                      ...datasetOptions.flatMap((d) => d.students.map((s) => s.className)).filter(Boolean),
+                    ])).sort();
+                    const out: string[] = [];
+                    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
+                      const a = String(names[i]); const b = String(names[j]);
+                      const ma = a.match(/^(.*?)([A-Z])$/i); const mb = b.match(/^(.*?)([A-Z])$/i);
+                      if (ma && mb && ma[1] === mb[1]) out.push(`${ma[1]}${ma[2].toUpperCase()}/${mb[2].toUpperCase()}`);
+                    }
+                    return Array.from(new Set(out)).map((v) => <option key={v} value={v} />);
+                  })()}
+                </datalist>
+              </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
