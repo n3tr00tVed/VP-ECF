@@ -18,6 +18,7 @@ import { formatDate, to12Hour } from '@/utils/format';
 import { institutionDisplayName } from '@/utils/institution';
 import { buildRows, type FieldMeta, type RowContext } from '@/services/documents/context';
 import { buildAttendanceSheetGroupsWorkbook, type AttendanceCellSizes } from '@/services/documents/attendanceSheet';
+import { replaceAcademicYearInXlsxBlob } from '@/services/documents/workbookYear';
 import { fillXlsxTemplate } from '@/services/documents/xlsx';
 import { generateDocument } from '@/services/documents/engine';
 import { buildDatasetRows, listDatasetOptions, type DatasetOption } from '@/services/documents/studentDatasetRows';
@@ -80,12 +81,12 @@ async function renderUploadedTemplatePreview(
   rows: RowContext[],
   meta: FieldMeta
 ): Promise<string> {
-  const filled = await fillXlsxTemplate(
+  const filled = await replaceAcademicYearInXlsxBlob(await fillXlsxTemplate(
     base64ToArrayBuffer(template.sourceFileData || ''),
     rows,
     template.mapping!,
     meta
-  );
+  ), (meta.settings as any).defaultAcademicYear);
   const workbook = new ExcelJS.Workbook();
   await workbook.xlsx.load(await filled.arrayBuffer());
   const sheet = (template.mapping?.sheetName ? workbook.getWorksheet(template.mapping.sheetName) : undefined) ?? workbook.worksheets[0];
@@ -427,21 +428,21 @@ export function AttendanceSheetPage() {
       if (hasMappedUpload && selectedTemplate.sourceFormat === 'xlsx') {
         const zip = new PizZip();
         for (const g of filledGroups) {
-          const blob = await fillXlsxTemplate(
+          const blob = await replaceAcademicYearInXlsxBlob(await fillXlsxTemplate(
             base64ToArrayBuffer(selectedTemplate.sourceFileData || ''),
             g.students,
             selectedTemplate.mapping!,
             makeMeta(g.students, g.room)
-          );
+          ), settings.defaultAcademicYear);
           zip.file(`${g.room} - Attendance Sheet.xlsx`, await blob.arrayBuffer());
         }
         if (filledGroups.length === 1) {
-          const only = await fillXlsxTemplate(
+          const only = await replaceAcademicYearInXlsxBlob(await fillXlsxTemplate(
             base64ToArrayBuffer(selectedTemplate.sourceFileData || ''),
             filledGroups[0].students,
             selectedTemplate.mapping!,
             makeMeta(filledGroups[0].students, filledGroups[0].room)
-          );
+          ), settings.defaultAcademicYear);
           downloadBlob(only, `${filledGroups[0].room} - Attendance Sheet.xlsx`);
         } else {
           downloadBlob(new Blob([zip.generate({ type: 'blob' })], { type: 'application/zip' }), 'Attendance Sheets.zip');

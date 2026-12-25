@@ -21,6 +21,7 @@ import ExcelJS from 'exceljs';
 import type { FieldMeta, RowContext } from './context';
 import { sanitizeSpreadsheetValue } from '@/utils/security';
 import { institutionDocumentHeading } from '@/utils/institution';
+import { applyAcademicYearToWorkbook } from './workbookYear';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -135,6 +136,7 @@ export async function buildDoorCopyWorkbook(rows: RowContext[], meta: FieldMeta)
     }
   }
 
+  applyAcademicYearToWorkbook(workbook, (meta.settings as any).defaultAcademicYear);
   const buffer = await workbook.xlsx.writeBuffer();
   return new Blob([buffer], { type: XLSX_MIME });
 }

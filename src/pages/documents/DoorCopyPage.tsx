@@ -18,6 +18,7 @@ import { institutionDocumentHeading } from '@/utils/institution';
 import { buildRows, type FieldMeta, type RowContext } from '@/services/documents/context';
 import { buildDoorCopyWorkbook } from '@/services/documents/doorCopy';
 import { fillXlsxTemplate } from '@/services/documents/xlsx';
+import { replaceAcademicYearInXlsxBlob } from '@/services/documents/workbookYear';
 import { generateDocument } from '@/services/documents/engine';
 import { listRooms } from '@/services/repositories/rooms';
 import { getLatestArrangement } from '@/services/repositories/seating';
@@ -167,8 +168,8 @@ export function DoorCopyPage() {
 
   useEffect(() => {
     setExamName(exam?.name ?? '');
-    setAcademicYear(exam?.academicYear ?? settings.defaultAcademicYear ?? '');
-  }, [exam?.id, exam?.name, exam?.academicYear, settings.defaultAcademicYear]);
+    setAcademicYear(settings.defaultAcademicYear ?? '');
+  }, [settings.defaultAcademicYear]);
 
   useEffect(() => {
     setRoomsSelected([]);
@@ -284,12 +285,12 @@ export function DoorCopyPage() {
         const zip = new PizZip();
         for (const room of roomNames) {
           const roomRows = scope.filter((r) => r.room === room);
-          const blob = await fillXlsxTemplate(
+          const blob = await replaceAcademicYearInXlsxBlob(await fillXlsxTemplate(
             base64ToArrayBuffer(selectedTemplate.sourceFileData || ''),
             roomRows,
             selectedTemplate.mapping!,
             { ...meta, rows: roomRows, room, rooms: [room] }
-          );
+          ), settings.defaultAcademicYear);
           zip.file(`${room} - Door Copy.xlsx`, await blob.arrayBuffer());
         }
         downloadBlob(new Blob([zip.generate({ type: 'blob' })], { type: 'application/zip' }), 'Door Copies Combined.zip');

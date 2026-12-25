@@ -14,6 +14,7 @@ import type { FieldMeta, RowContext } from './context';
 import { sanitizeSpreadsheetValue } from '@/utils/security';
 import { formatDate, to12Hour } from '@/utils/format';
 import { institutionDisplayName } from '@/utils/institution';
+import { applyAcademicYearToWorkbook } from './workbookYear';
 
 const XLSX_MIME = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
@@ -133,6 +134,7 @@ export async function buildAttendanceSheetGroupsWorkbook(
     sheet.pageSetup = { paperSize: 9, orientation: 'portrait', fitToPage: true, fitToWidth: 1, fitToHeight: 0, margins: { left: 0.5, right: 0.5, top: 0.5, bottom: 0.5, header: 0.2, footer: 0.2 } };
   }
 
+  applyAcademicYearToWorkbook(workbook, (meta.settings as any).defaultAcademicYear);
   const buffer = await workbook.xlsx.writeBuffer();
   return new Blob([buffer], { type: XLSX_MIME });
 }
