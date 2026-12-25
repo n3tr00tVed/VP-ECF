@@ -111,7 +111,7 @@ export async function buildAttendanceSheetGroupsWorkbook(
     for (let i = 0; i < slotCount; i++) {
       const r = 10 + i;
       const student = group.students[i];
-      setCell(sheet, r, 1, student?.bench ?? i + 1, { center: true, border: true });
+      setCell(sheet, r, 1, i + 1, { center: true, border: true });
       setCell(sheet, r, 2, student?.registerNumber ?? '', { center: true, border: true });
       setCell(sheet, r, 3, '', { center: true, border: true });
       setCell(sheet, r, 4, '', { center: true, border: true });

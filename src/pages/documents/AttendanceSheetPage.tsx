@@ -149,7 +149,7 @@ function FormPreview({
                       const student = group.students[i];
                       return (
                         <tr key={i} className="h-6">
-                          <td className="border border-slate-800 px-1 text-center">{student?.bench ?? i + 1}</td>
+                          <td className="border border-slate-800 px-1 text-center">{i + 1}</td>
                           <td className="border border-slate-800 px-1 text-center">{student?.registerNumber ?? ''}</td>
                           <td className="border border-slate-800 px-1" />
                           <td className="border border-slate-800 px-1" />
@@ -431,7 +431,7 @@ export function AttendanceSheetPage() {
     <div className="space-y-6">
       <PageHeader
         title="Attendance Sheet"
-        description="Uses your uploaded Attendance Sheet copy. Each checked room becomes its own sheet with Examination Block No set to that room; choose a Student Database to build attendance from."
+        description="Uses your uploaded Attendance Sheet copy. Each checked room becomes its own sheet with Examination Block No set to that room; Sr No runs 1…N; choose a Student Database to build attendance from."
         actions={
           <div className="flex flex-wrap gap-2">
             <Link to="/templates?type=attendance_sheet">
