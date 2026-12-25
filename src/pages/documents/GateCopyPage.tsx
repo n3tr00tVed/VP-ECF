@@ -38,9 +38,9 @@ function settingsAcademicYear(): string {
 
 const DEPTS = [
   { value: '', label: 'All departments' },
-  { value: 'IF', label: 'IF' },
-  { value: 'CO', label: 'CO' },
-  { value: 'TE', label: 'TE' },
+  { value: 'IF', label: 'IF — Information Technology' },
+  { value: 'CO', label: 'CO — Computer Engineering' },
+  { value: 'TE', label: 'TE — Electronics & Telecommunication Engineering' },
 ];
 
 function fmtTime(v: string) {
@@ -50,10 +50,9 @@ function fmtTime(v: string) {
   return `${hh}:${mm} ${ap}`;
 }
 
-function makeNewEntry(): any { return { id: newId(), date: '', fromTime: '', toTime: '', seatNo: '', total: '' }; }
 function makeNew(userId?: string): GateCopyConfig {
   const now = new Date().toISOString();
-  return { id: newId(), name: 'Gate Copy', department: '', term: 'WINTER', studentsPerBench: 1, date: '', fromTime: '', toTime: '', blocks: [], entries: [makeNewEntry()], createdAt: now, updatedAt: now, createdBy: userId };
+  return { id: newId(), name: 'Gate Copy', department: '', term: 'WINTER', studentsPerBench: 1, date: '', fromTime: '', toTime: '', blocks: [], createdAt: now, updatedAt: now, createdBy: userId };
 }
 
 function GateCopyFormatPreview({
@@ -145,9 +144,8 @@ export function GateCopyPage() {
     try {
       const list = await listGateCopyConfigs();
       setItems(list);
-      const normalize = (x:any) => ({ ...x, entries: (x.entries && x.entries.length>0) ? x.entries : [{ id: newId(), date: x.date||'', fromTime: x.fromTime||'', toTime: x.toTime||'', seatNo:'', total:'' }] });
       const pickRaw = (selectId ? list.find((x) => x.id === selectId) : undefined) ?? list[0];
-      if (pickRaw) { const pick = normalize(pickRaw); setSelectedId(pick.id); setDraft(pick); }
+      if (pickRaw) { setSelectedId(pickRaw.id); setDraft(pickRaw); }
       else { const n = makeNew(user?.id); setSelectedId(''); setDraft(n); }
     } catch (e) { notify.error('Failed to load gate copies', toErrorMessage(e)); }
     finally { setLoading(false); }
@@ -261,7 +259,7 @@ export function GateCopyPage() {
 
       {arrangementInfo && (
         <div className={`mb-4 rounded-md border px-3 py-2 text-sm ${arrangementInfo.includes('No saved') ? 'border-amber-200 bg-amber-50 text-amber-800' : 'border-slate-200 bg-slate-50 text-slate-700'}`}>
-          {arrangementInfo} {arrangementInfo.includes('No saved') ? <Link className="underline ml-1" to="/seating-setup">Go to Seating Setup</Link> : null}
+          {arrangementInfo}
         </div>
       )}
       <div className="grid gap-6 lg:grid-cols-3">
@@ -288,7 +286,7 @@ export function GateCopyPage() {
                         <td className="px-2 py-2 whitespace-nowrap">{it.date || '-'}</td>
                         <td className="px-2 py-2">
                           <div className="flex items-center gap-2">
-                            <button className="text-blue-600 hover:underline text-xs" onClick={() => { setSelectedId(it.id); setDraft({ ...it, entries: (it.entries && it.entries.length>0) ? it.entries : [{ id: newId(), date: it.date||'', fromTime: it.fromTime||'', toTime: it.toTime||'', seatNo:'', total:'' }] } as any); }}>Edit</button>
+                            <button className="text-blue-600 hover:underline text-xs" onClick={() => { setSelectedId(it.id); setDraft(it); }}>Edit</button>
                             <button className="text-slate-400 hover:text-red-600" onClick={() => void handleDelete(it.id)} title="Delete"><Trash2 className="h-4 w-4" /></button>
                           </div>
                         </td>

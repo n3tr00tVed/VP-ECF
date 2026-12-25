@@ -375,10 +375,7 @@ export function DoorCopyPage() {
                 <span className="mb-1 block text-sm font-medium text-slate-700">Examination name</span>
                 <input className="app-input" value={examName} onChange={(e) => setExamName(e.target.value)} />
               </label>
-              <label className="block">
-                <span className="mb-1 block text-sm font-medium text-slate-700">Academic year</span>
-                <input className="app-input" value={academicYear} onChange={(e) => setAcademicYear(e.target.value)} />
-              </label>
+              <p className="text-xs text-slate-500">Academic year: <span className="font-medium text-slate-700">{academicYear || '—'}</span> (from Settings)</p>
             </div>
           </CardBody>
         </Card>
