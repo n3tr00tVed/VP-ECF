@@ -258,7 +258,7 @@ export function resolveField(key: TemplateFieldKey, row: RowContext | undefined,
     case 'SESSION':
       return meta.exam.session;
     case 'ACADEMIC_YEAR':
-      return meta.exam.academicYear;
+      return meta.settings.defaultAcademicYear || meta.exam.academicYear || '';
     case 'SEMESTER':
       return String(meta.exam.semester);
     case 'CLASS':

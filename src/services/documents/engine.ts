@@ -175,7 +175,7 @@ function buildProvisionalPdf(type: DocumentType, rows: RowContext[], meta: Field
     institutionDocumentHeading(meta.settings),
     formatDate(meta.exam.date),
     `Session ${meta.exam.session}`,
-    meta.exam.academicYear || meta.settings.defaultAcademicYear || '',
+    meta.settings.defaultAcademicYear || meta.exam.academicYear || '',
   ];
   if (meta.block) scope.push(`Block ${meta.block}`);
   if (meta.room) scope.push(`Room ${meta.room}`);

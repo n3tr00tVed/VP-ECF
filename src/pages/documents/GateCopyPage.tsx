@@ -211,7 +211,7 @@ export function GateCopyPage() {
         const manualRows = row.tableRows && row.tableRows.length > 0
           ? row.tableRows.map((tr) => ({ room: tr.blockNo || '', className: tr.courseYear || '', seatRange: tr.seatNo || '', total: tr.total || '' }))
           : (computed.length > 0 ? computed.map((r: any) => ({ room: r.room, className: r.className, seatRange: r.seatRange, total: String(r.total ?? '') })) : null);
-        const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: sectionCfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: sectionCfg.courseYear, studentsPerBench: cfg.studentsPerBench, seatNoOverride: row.seatNo, totalOverride: row.total, manualRows } as any;
+        const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (settings?.defaultAcademicYear || exam?.academicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: sectionCfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: sectionCfg.courseYear, studentsPerBench: cfg.studentsPerBench, seatNoOverride: row.seatNo, totalOverride: row.total, manualRows } as any;
         built.push({ rows, meta, cfg: sectionCfg });
       }
     }
@@ -248,7 +248,7 @@ export function GateCopyPage() {
   }
 
   const draftRows = dataRowsFor(draft);
-  const year = (exam?.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '2026';
+  const year = (settings?.defaultAcademicYear || exam?.academicYear || '').match(/(20\d{2})/)?.[1] || '2026';
 
   return (
     <div>

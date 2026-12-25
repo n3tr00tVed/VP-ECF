@@ -94,7 +94,7 @@ export async function buildDoorCopyWorkbook(rows: RowContext[], meta: FieldMeta)
     titleRow(
       sheet,
       2,
-      `SEATING ARRANGEMENT FOR ${meta.exam.name.toUpperCase()} (${meta.exam.academicYear || (meta.settings as any)?.defaultAcademicYear || ''})`,
+      `SEATING ARRANGEMENT FOR ${meta.exam.name.toUpperCase()} (${(meta.settings as any)?.defaultAcademicYear || meta.exam.academicYear || ''})`,
       lastColumn
     );
 

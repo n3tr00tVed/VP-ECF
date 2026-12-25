@@ -48,7 +48,7 @@ function fillTemplateXml(xml: string, timetables: Timetable[]): string {
   const first = timetables[0];
   const term = first?.termType === 'even' ? 'Even' : 'Odd';
   const settings = useSettingsStore.getState().settings;
-  const year = first?.academicYear || settings?.defaultAcademicYear || '2026-27';
+  const year = settings?.defaultAcademicYear || first?.academicYear || '2026-27';
   const desiredTitle = `Timetable for Class Test-1 (${term} Semester ${year})`;
 
   // Update title text wherever it appears
@@ -282,7 +282,7 @@ export async function downloadCombinedTimetablesPdf(timetables: Timetable[], fil
   const first = timetables[0]!;
   const term = first.termType === 'even' ? 'Even' : 'Odd';
   const settings = useSettingsStore.getState().settings;
-  const year = first.academicYear || settings?.defaultAcademicYear || '2026-27';
+  const year = settings?.defaultAcademicYear || first.academicYear || '2026-27';
   const title = `Timetable for Class Test-1 (${term} Semester ${year})`;
   const pageWidth = doc.internal.pageSize.getWidth();
   const left = 40;
