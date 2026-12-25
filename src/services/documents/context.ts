@@ -120,6 +120,8 @@ function withinRollRange(value: string, min?: string, max?: string): boolean {
  * bench → seat so every document type shares one canonical ordering.
  */
 export function buildRows(arrangement: SeatingArrangement, options: RowFilterOptions = {}): RowContext[] {
+  const norm = (v: string | undefined | null) => String(v ?? '').trim().toLowerCase();
+  const normLoose = (v: string | undefined | null) => norm(v).replace(/[^a-z0-9]/g, '');
   const block = options.block?.trim();
   const blocks = (options.blocks || []).map((b) => b.trim()).filter(Boolean);
   const room = options.room?.trim();
@@ -127,21 +129,34 @@ export function buildRows(arrangement: SeatingArrangement, options: RowFilterOpt
   const className = options.className?.trim();
   const minRollNo = options.minRollNo?.trim();
   const maxRollNo = options.maxRollNo?.trim();
+  const blockSet = new Set(blocks.map(norm));
+  const roomSet = new Set(rooms.map(norm));
+  const roomLooseSet = new Set(rooms.map(normLoose).filter(Boolean));
 
   const rows: RowContext[] = [];
   for (const seater of arrangement.seaters) {
     if (blocks.length > 0) {
-      if (!blocks.includes(seater.block)) continue;
-    } else if (block && seater.block !== block) continue;
+      const sb = norm(seater.block);
+      const ok = blockSet.has(sb) || [...blockSet].some((b) => normLoose(b) === normLoose(sb) || (normLoose(sb) && (sb.startsWith(b) || b.startsWith(sb))));
+      if (!ok) continue;
+    } else if (block) {
+      const sb = norm(seater.block); const b = norm(block);
+      if (!(sb === b || normLoose(sb) === normLoose(b))) continue;
+    }
     if (rooms.length > 0) {
-      if (!rooms.includes(seater.roomId) && !rooms.includes(seater.roomName)) continue;
-    } else if (room && seater.roomId !== room && seater.roomName !== room) continue;
+      const ok = roomSet.has(norm(seater.roomId)) || roomSet.has(norm(seater.roomName)) || roomLooseSet.has(normLoose(seater.roomId)) || roomLooseSet.has(normLoose(seater.roomName));
+      if (!ok) continue;
+    } else if (room) {
+      const r = norm(room);
+      const ok = norm(seater.roomId) === r || norm(seater.roomName) === r || normLoose(seater.roomId) === normLoose(room) || normLoose(seater.roomName) === normLoose(room);
+      if (!ok) continue;
+    }
     if (className) {
       const deptCode = className.toUpperCase();
       const isDept = deptCode === 'IF' || deptCode === 'CO' || deptCode === 'TE';
       const matches = isDept
         ? seater.className.toUpperCase().startsWith(deptCode)
-        : seater.className === className;
+        : seater.className.toUpperCase() === deptCode;
       if (!matches) continue;
     }
     if ((minRollNo || maxRollNo) && !withinRollRange(seater.registerNumber, minRollNo, maxRollNo)) continue;

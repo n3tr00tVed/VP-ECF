@@ -192,7 +192,7 @@ export function GateCopyPage() {
   useEffect(() => {
     let active = true;
     void (async () => {
-      const base = buildRows(arrangement ?? undefined, {});
+      const base = arrangement ? buildRows(arrangement, {}) : [];
       if (active) {
         setPreviewRows(base);
         setArrangementInfo(
@@ -258,10 +258,12 @@ export function GateCopyPage() {
   async function buildItems(source: GateCopyConfig[]) {
     if (!exam) throw new Error('Select an examination first');
     const arrangement = await getLatestArrangement(exam.id);
-    if (!arrangement) throw new Error('No saved seating arrangement found for this exam.');
     const built = [];
     for (const cfg of source) {
-      const rows = await resolveGateCopyRows(cfg, buildRows(arrangement, {}), allRooms);
+      const hasDataset = Boolean((cfg as any).studentDatasetTemplateId);
+      if (!arrangement && !hasDataset) throw new Error('No saved seating arrangement found for this exam. Select a student database or generate a seating arrangement.');
+      const base = arrangement ? buildRows(arrangement, {}) : [];
+      const rows = await resolveGateCopyRows(cfg, base, allRooms);
       if (rows.length === 0) {
         const parts = [cfg.department, ...(cfg.blocks ?? []), ...(((cfg as any).rooms) ?? [])].filter(Boolean);
         throw new Error(`No students match "${cfg.name || 'Gate Copy'}"${parts.length ? ` (${parts.join(', ')})` : ''}. Check its department, block and room filters.`);

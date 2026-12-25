@@ -23,6 +23,21 @@ export function expandRoomKeys(selected: string[], rooms: Room[]): Set<string> {
   return keys;
 }
 
+function normBlock(v: string | undefined | null) {
+  return norm(v).replace(/\s*block\s*/g, ' ').replace(/[^a-z0-9]/g, '').trim();
+}
+function blockMatches(rowBlock: string | undefined, selected: Set<string>) {
+  const rb = norm(rowBlock);
+  if (selected.has(rb)) return true;
+  const rbn = normBlock(rowBlock);
+  for (const s of selected) {
+    if (normBlock(s) === rbn && rbn) return true;
+    // also allow "V" matching "V Block" / "V-Block"
+    if (rbn && (rbn === normBlock(s) || rb.startsWith(norm(s)) || norm(s).startsWith(rb))) return true;
+  }
+  return false;
+}
+
 export async function resolveGateCopyRows(
   cfg: GateCopyConfig,
   baseRows: RowContext[],
@@ -30,16 +45,51 @@ export async function resolveGateCopyRows(
 ): Promise<RowContext[]> {
   let rows = baseRows;
   const dept = norm(cfg.department);
-  if (dept) rows = rows.filter((r) => norm(r.className).startsWith(dept));
+  if (dept) {
+    const byDept = rows.filter((r) => norm(r.className).startsWith(dept));
+    // only apply if it narrows (keeps safety) or if there are matching rows
+    if (byDept.length > 0 || rows.length === 0) rows = byDept;
+  }
 
-  const blocks = new Set((cfg.blocks && cfg.blocks.length > 0 ? cfg.blocks : cfg.block ? [cfg.block] : []).map(norm).filter(Boolean));
-  if (blocks.size > 0) rows = rows.filter((r) => blocks.has(norm(r.block)));
+  const blockTokens = (cfg.blocks && cfg.blocks.length > 0 ? cfg.blocks : cfg.block ? [cfg.block] : []).map(String).filter(Boolean);
+  const blocks = new Set(blockTokens.map(norm).filter(Boolean));
+  if (blocks.size > 0) {
+    const byBlock = rows.filter((r) => blockMatches(r.block, blocks));
+    // If strict block filter yields nothing but room filter may be more specific, defer to room filter.
+    if (byBlock.length > 0) rows = byBlock;
+    else {
+      // try matching block via room records
+      const blockRoomNames = new Set<string>();
+      for (const rm of rooms) {
+        if (blockMatches(rm.block, blocks)) {
+          for (const v of [rm.id, rm.name, rm.roomNumber]) { const n = norm(v); if (n) blockRoomNames.add(n); }
+        }
+      }
+      if (blockRoomNames.size > 0) {
+        const byBlockRooms = rows.filter((r) => blockRoomNames.has(norm(r.roomId)) || blockRoomNames.has(norm(r.room)));
+        if (byBlockRooms.length > 0) rows = byBlockRooms;
+        // else keep rows as-is; room filter below may narrow correctly
+      }
+    }
+  }
 
   const roomTokens = (cfg as any).rooms && (cfg as any).rooms.length > 0
     ? (cfg as any).rooms
     : (cfg as any).room ? [(cfg as any).room] : [];
   const roomKeys = expandRoomKeys(roomTokens, rooms);
-  if (roomKeys.size > 0) rows = rows.filter((r) => roomKeys.has(norm(r.roomId)) || roomKeys.has(norm(r.room)));
+  if (roomKeys.size > 0) {
+    const byRoom = rows.filter((r) => roomKeys.has(norm(r.roomId)) || roomKeys.has(norm(r.room)));
+    if (byRoom.length > 0) {
+      rows = byRoom;
+    } else {
+      // last-resort loose room match (ignore spaces/case)
+      const loose = (v: string) => norm(v).replace(/[^a-z0-9]/g, '');
+      const looseKeys = new Set(roomTokens.map((t: string) => loose(t)).filter(Boolean));
+      const byLoose = rows.filter((r) => looseKeys.has(loose(r.room)) || looseKeys.has(loose(r.roomId)));
+      if (byLoose.length > 0) rows = byLoose;
+      else rows = byRoom; // empty, will surface error
+    }
+  }
 
   // If a Student Database is selected, build rows from that dataset instead of the arrangement.
   const datasetId = (cfg as any).studentDatasetTemplateId as string | undefined;
