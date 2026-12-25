@@ -531,7 +531,7 @@ export function AttendanceSheetPage() {
               <Input label="Name of Subject" value={subjectName} onChange={(e) => setSubjectName(e.target.value)} placeholder="Optional" />
               <Input label="Subject Code No." value={subjectCode} onChange={(e) => setSubjectCode(e.target.value)} placeholder="Optional" />
               <div>
-                <label className="mb-1 block text-sm font-medium text-slate-700">Name of Supervisor (uploaded faculties)</label>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Allocate Supervisors</label>
                 <div className="max-h-40 overflow-auto rounded-md border border-slate-300 bg-white p-2 space-y-1">
                   <label className="flex items-center gap-2 text-sm text-slate-700">
                     <input
