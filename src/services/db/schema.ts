@@ -213,7 +213,7 @@ export const defaultSettings = {
   institutionName: 'Vidyalankar Polytechnic',
   institutionCode: '',
   institutionLogoDataUrl: '',
-  defaultAcademicYear: '2024-2025',
+  defaultAcademicYear: '2026-27',
   defaultSemester: 1,
   autoLockMinutes: 15,
   requireAuth: true,
