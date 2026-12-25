@@ -94,7 +94,7 @@ function headerHtml(type: DocumentType, meta: ProvisionalMeta): string {
   const scope: string[] = [
     formatDate(meta.exam.date),
     `Session ${meta.exam.session}`,
-    meta.exam.academicYear,
+    meta.exam.academicYear || meta.settings.defaultAcademicYear || '',
     `Semester ${meta.exam.semester}`,
   ];
   if (meta.block) scope.push(`Block ${meta.block}`);

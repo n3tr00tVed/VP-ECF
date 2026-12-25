@@ -232,7 +232,7 @@ function writeGateSeatingSheet(
   const titles = [
     institutionDocumentHeading(meta.settings),
     `${DOCUMENT_TYPE_LABELS[type]} — ${meta.exam.name}`,
-    `${formatDate(meta.exam.date)}  ·  Session ${meta.exam.session}  ·  ${meta.exam.academicYear}`,
+    `${formatDate(meta.exam.date)}  ·  Session ${meta.exam.session}  ·  ${meta.exam.academicYear || meta.settings.defaultAcademicYear || ''}`,
     extraTitle ?? '',
     meta.block ? `Block ${meta.block}` : '',
     meta.room ? `Room ${meta.room}` : '',
@@ -303,7 +303,7 @@ export async function buildXlsxFromRows(type: DocumentType, rows: RowContext[], 
     const titles = [
       institutionDocumentHeading(meta.settings),
       `${DOCUMENT_TYPE_LABELS[type]} — ${meta.exam.name}`,
-      `${formatDate(meta.exam.date)}  ·  Session ${meta.exam.session}  ·  ${meta.exam.academicYear}`,
+      `${formatDate(meta.exam.date)}  ·  Session ${meta.exam.session}  ·  ${meta.exam.academicYear || meta.settings.defaultAcademicYear || ''}`,
       meta.block ? `Block ${meta.block}` : '',
       meta.room ? `Room ${meta.room}` : '',
     ].filter(Boolean);
