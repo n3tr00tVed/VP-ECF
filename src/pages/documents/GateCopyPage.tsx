@@ -463,14 +463,13 @@ export function GateCopyPage() {
                   <tbody>
                     {dataRowsFor(draft).map((row, idx) => {
                       const computed = previewSections.find((s) => s.key === row.id);
-                      const seatText = row.seatNo || (computed ? computed.rows.map((r:any) => r.seatRange).join('\n') : '');
-                      const totalText = row.total || (computed ? computed.rows.map((r:any) => r.total).join(' + ') : '');
                       const updateRow = (patch: Partial<GateCopyDataRow>) => {
                         const list = dataRowsFor(draft);
                         list[idx] = { ...list[idx]!, ...patch };
                         updateDraft({ dataRows: list });
                       };
                       return (
+                        <>
                         <tr key={row.id} className="border-t border-slate-100">
                           <td className="px-2 py-1.5"><input type="date" className="app-input !py-1.5" value={row.date || ''} onChange={(e) => updateRow({ date: e.target.value })} /></td>
                           <td className="px-2 py-1.5"><input type="time" className="app-input !py-1.5 w-28" value={row.fromTime || ''} onChange={(e) => updateRow({ fromTime: e.target.value })} /></td>
@@ -478,14 +477,44 @@ export function GateCopyPage() {
                           <td className="px-2 py-1.5">
                             <input list="gatecopy-row-course-year" className="app-input !py-1.5" value={row.courseYear || ''} onChange={(e) => updateRow({ courseYear: e.target.value })} placeholder="e.g. IF3K-A/B" />
                           </td>
-                          <td className="px-2 py-1.5"><textarea rows={2} className="app-input !py-1 whitespace-pre-line" value={seatText} onChange={(e) => updateRow({ seatNo: e.target.value })} placeholder="Auto" /></td>
-                          <td className="px-2 py-1.5"><input className="app-input !py-1.5 w-20" value={totalText} onChange={(e) => updateRow({ total: e.target.value })} placeholder="Auto" /></td>
+                          <td className="px-2 py-1.5"><input className="app-input !py-1.5 w-36" value={row.seatNo || ''} onChange={(e) => updateRow({ seatNo: e.target.value })} placeholder="Auto" /></td>
+                          <td className="px-2 py-1.5"><input className="app-input !py-1.5 w-20" value={row.total || ''} onChange={(e) => updateRow({ total: e.target.value })} placeholder="Auto" /></td>
                           <td className="px-2 py-1.5 text-right">
                             {dataRowsFor(draft).length > 1 && (
                               <button type="button" className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => updateDraft({ dataRows: dataRowsFor(draft).filter((_, i) => i !== idx) })}><Trash2 className="h-4 w-4" /></button>
                             )}
                           </td>
                         </tr>
+                        {computed && computed.rows.length > 0 && (
+                          <tr key={`${row.id}-detail`} className="border-t border-slate-100 bg-slate-50/60">
+                            <td colSpan={7} className="px-3 py-2">
+                              <div className="text-xs font-medium text-slate-600 mb-1">Seat numbers (auto-aligned)</div>
+                              <table className="w-full border-collapse text-xs">
+                                <thead>
+                                  <tr>
+                                    <th className="border border-slate-300 px-2 py-1 text-center font-semibold w-14">SR.NO.</th>
+                                    <th className="border border-slate-300 px-2 py-1 text-left font-semibold w-24">Block No.</th>
+                                    <th className="border border-slate-300 px-2 py-1 text-left font-semibold w-32">Course &amp; Year</th>
+                                    <th className="border border-slate-300 px-2 py-1 text-left font-semibold">Seat No.</th>
+                                    <th className="border border-slate-300 px-2 py-1 text-right font-semibold w-16">Total</th>
+                                  </tr>
+                                </thead>
+                                <tbody>
+                                  {computed.rows.map((r: any, i: number) => (
+                                    <tr key={i}>
+                                      <td className="border border-slate-300 px-2 py-1 text-center tabular-nums">{i + 1}</td>
+                                      <td className="border border-slate-300 px-2 py-1">{r.room}</td>
+                                      <td className="border border-slate-300 px-2 py-1">{r.className || '-'}</td>
+                                      <td className="border border-slate-300 px-2 py-1 whitespace-pre-line font-mono">{r.seatRange}</td>
+                                      <td className="border border-slate-300 px-2 py-1 text-right tabular-nums">{r.total}</td>
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </td>
+                          </tr>
+                        )}
+                        </>
                       );
                     })}
                   </tbody>
