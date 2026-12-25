@@ -15,10 +15,11 @@ import { buildCombinedGateCopyDocx, summarizeGateCopyRows, departmentFullName } 
 import { notify } from '@/stores/useUIStore';
 import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
-import type { GateCopyConfig } from '@/types';
+import type { GateCopyConfig, Room } from '@/types';
 import { listGateCopyConfigs, saveGateCopyConfig, deleteGateCopyConfig } from '@/services/repositories/gateCopies';
 import { listActiveTemplates } from '@/services/repositories/templates';
 import { listRooms } from '@/services/repositories/rooms';
+import { resolveGateCopyRows } from '@/services/documents/gateCopyRows';
 import { institutionDisplayName } from '@/utils/institution';
 
 function formatSlashDate(iso: string): string {
@@ -135,9 +136,10 @@ export function GateCopyPage() {
   const [templateId, setTemplateId] = useState('');
   const [studentDatasets, setStudentDatasets] = useState<any[]>([]);
   const [arrangementInfo, setArrangementInfo] = useState<string>('');
-  const [allRooms, setAllRooms] = useState<any[]>([]);
+  const [allRooms, setAllRooms] = useState<Room[]>([]);
   const [roomPickerOpen, setRoomPickerOpen] = useState(false);
   const [blockPickerOpen, setBlockPickerOpen] = useState(false);
+  const [previewSections, setPreviewSections] = useState<Array<{ key: string; department: string; date: string; time: string; term: string; rows: any[] }>>([]);
 
   async function refresh(selectId?: string) {
     setLoading(true);
@@ -157,7 +159,7 @@ export function GateCopyPage() {
       const [a,b,rooms,ds] = await Promise.all([listActiveTemplates('gate_copy' as any), listActiveTemplates('seating_chart' as any), listRooms(), listActiveTemplates('student_dataset' as any)]);
       const all = [...a, ...b].filter((t:any)=>t && !t.isProvisional);
       setTemplates(all);
-      setAllRooms(rooms as any[]);
+      setAllRooms(rooms as Room[]);
       setStudentDatasets((ds as any[]).filter(Boolean));
       if (!templateId && all.length>0) { const def = all.find((t:any)=>t.isDefault) || all[0]; setTemplateId(def.id); }
     } catch {}
@@ -175,6 +177,37 @@ export function GateCopyPage() {
       } catch { setPreviewRows([]); setArrangementInfo('Could not load seating arrangement.'); }
     })();
   }, [exam?.id]);
+
+  useEffect(() => {
+    let active = true;
+    void (async () => {
+      const base = previewRows.filter((r: any) => {
+        if (previewDept && !String(r.className || '').toUpperCase().startsWith(previewDept)) return false;
+        if (previewRoom && r.room !== previewRoom && r.roomId !== previewRoom) return false;
+        if (previewClass && r.className !== previewClass) return false;
+        return true;
+      });
+      const configs = items.length > 0 ? items : [draft];
+      const sections: Array<{ key: string; department: string; date: string; time: string; term: string; rows: any[] }> = [];
+      for (let idx = 0; idx < configs.length; idx++) {
+        const cfg = configs[idx]!;
+        const rows = await resolveGateCopyRows(cfg, base, allRooms);
+        if (rows.length === 0) continue;
+        const summary = summarizeGateCopyRows(rows as any, {}, cfg.courseYear, Number(cfg.studentsPerBench ?? 1) as any);
+        const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : '');
+        sections.push({
+          key: cfg.id || `draft-${idx}`,
+          department: cfg.department || previewDept || 'All Departments',
+          date: formatSlashDate(cfg.date || exam?.date || ''),
+          time: time || (exam?.startTime && exam?.endTime ? `${fmtTime(exam.startTime)} TO ${fmtTime(exam.endTime)}` : ''),
+          term: cfg.term || 'WINTER',
+          rows: summary,
+        });
+      }
+      if (active) setPreviewSections(sections);
+    })();
+    return () => { active = false; };
+  }, [previewRows, previewDept, previewRoom, previewClass, items, draft, allRooms, exam?.date]);
 
   function updateDraft(patch: Partial<GateCopyConfig>) { setDraft((prev) => ({ ...prev, ...patch })); }
 
@@ -200,17 +233,18 @@ export function GateCopyPage() {
     if (!exam) throw new Error('Select an examination first');
     const arrangement = await getLatestArrangement(exam.id);
     if (!arrangement) throw new Error('No saved seating arrangement found for this exam.');
-    return source.map((cfg) => {
-      let rows = buildRows(arrangement, {});
-      if (cfg.department) rows = rows.filter((r) => r.className.toUpperCase().startsWith(cfg.department));
-      const selectedBlocks = (cfg.blocks && cfg.blocks.length > 0) ? cfg.blocks : (cfg.block ? [cfg.block] : []);
-      if (selectedBlocks.length > 0) rows = rows.filter((r:any) => selectedBlocks.includes(r.block));
-      const selectedRooms = ((cfg as any).rooms && (cfg as any).rooms.length > 0) ? (cfg as any).rooms : ((cfg as any).room ? [(cfg as any).room] : []);
-      if (selectedRooms.length > 0) rows = rows.filter((r:any) => selectedRooms.includes(r.room) || selectedRooms.includes(r.roomId));
+    const built = [];
+    for (const cfg of source) {
+      const rows = await resolveGateCopyRows(cfg, buildRows(arrangement, {}), allRooms);
+      if (rows.length === 0) {
+        const parts = [cfg.department, ...(cfg.blocks ?? []), ...(((cfg as any).rooms) ?? [])].filter(Boolean);
+        throw new Error(`No students match "${cfg.name || 'Gate Copy'}"${parts.length ? ` (${parts.join(', ')})` : ''}. Check its department, block and room filters.`);
+      }
       const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : cfg.toTime ? fmtTime(cfg.toTime) : '');
       const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: cfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: cfg.courseYear, studentsPerBench: cfg.studentsPerBench } as any;
-      return { rows, meta, cfg };
-    }).filter((x) => x.rows.length > 0);
+      built.push({ rows, meta, cfg });
+    }
+    return built;
   }
 
   async function downloadOne(cfg: GateCopyConfig) {
@@ -401,40 +435,12 @@ export function GateCopyPage() {
             <Select label="Room" value={previewRoom} onChange={(e) => setPreviewRoom(e.target.value)} options={[{value:'',label:'All rooms'}, ...Array.from(new Set(previewRows.map((r:any)=>r.room).filter(Boolean))).sort().map((v:any)=>({value:v,label:v}))]} />
             <Select label="Class" value={previewClass} onChange={(e) => setPreviewClass(e.target.value)} options={[{value:'',label:'All classes'}, ...Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort().map((v:any)=>({value:v,label:v}))]} />
           </div>
-          {(() => {
-            if (previewRows.length === 0) return <EmptyState title="No seating arrangement found" description="Generate/save seating arrangement for this exam first." />;
-            const configs = items.length > 0 ? items : [draft];
-            const sections = configs.map((cfg, idx) => {
-              let rows = previewRows.filter((r:any) => {
-                if (previewDept && !String(r.className||'').toUpperCase().startsWith(previewDept)) return false;
-                if (previewRoom && r.room !== previewRoom && r.roomId !== previewRoom) return false;
-                if (previewClass && r.className !== previewClass) return false;
-                if (cfg.department && !String(r.className||'').toUpperCase().startsWith(cfg.department)) return false;
-                const selectedBlocks = (cfg.blocks && cfg.blocks.length > 0) ? cfg.blocks : (cfg.block ? [cfg.block] : []);
-                if (selectedBlocks.length > 0 && !selectedBlocks.includes(r.block)) return false;
-                const selectedRooms = ((cfg as any).rooms && (cfg as any).rooms.length > 0) ? (cfg as any).rooms : ((cfg as any).room ? [(cfg as any).room] : []);
-                if (selectedRooms.length > 0 && !selectedRooms.includes(r.room) && !selectedRooms.includes(r.roomId)) return false;
-                return true;
-              });
-              const summary = summarizeGateCopyRows(rows as any, {}, cfg.courseYear, Number(cfg.studentsPerBench ?? 1) as any);
-              const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : '');
-              return {
-                key: cfg.id || `draft-${idx}`,
-                department: cfg.department || previewDept || 'All Departments',
-                date: formatSlashDate(cfg.date || exam?.date || ''),
-                time: time || (exam?.startTime && exam?.endTime ? `${fmtTime(exam.startTime)} TO ${fmtTime(exam.endTime)}` : ''),
-                term: cfg.term || 'WINTER',
-                rows: summary,
-              };
-            }).filter((sec) => sec.rows.length > 0);
-            return (
-              <GateCopyFormatPreview
-                sections={sections}
-                instituteName={institutionDisplayName(settings?.institutionName || 'Vidyalankar Polytechnic')}
-                instituteCode={settings?.institutionCode || '0568'}
-              />
-            );
-          })()}
+          {previewRows.length === 0 && <EmptyState title="No seating arrangement found" description="Generate/save seating arrangement for this exam first." />}
+          <GateCopyFormatPreview
+            sections={previewSections}
+            instituteName={institutionDisplayName(settings?.institutionName || 'Vidyalankar Polytechnic')}
+            instituteCode={settings?.institutionCode || '0568'}
+          />
         </CardBody>
       </Card>
     </div>
