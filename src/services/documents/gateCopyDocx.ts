@@ -5,7 +5,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore';
 import { getRoomsByIds } from '@/services/repositories/rooms';
 import { resolveTemplate } from '@/services/repositories/templates';
 
-type Group = { department: string; date: string; time: string; term: string; courseYear?: string; studentsPerBench?: number; seatNoOverride?: string; totalOverride?: string; rows: RowContext[] };
+type Group = { department: string; date: string; time: string; term: string; courseYear?: string; studentsPerBench?: number; seatNoOverride?: string; totalOverride?: string; manualRows?: Array<{ room: string; className: string; seatRange: string; total: string }>; rows: RowContext[] };
 
 export const DEPARTMENT_NAMES: Record<string, string> = {
   IF: 'Information Technology',
@@ -39,9 +39,10 @@ function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
     const studentsPerBench = (meta as any).studentsPerBench as number | undefined;
     const seatNoOverride = (meta as any).seatNoOverride as string | undefined;
     const totalOverride = (meta as any).totalOverride as string | undefined;
-    const key = `${dept}__${date}__${time}__${term}__${courseYear || ''}__${studentsPerBench || ''}`;
+    const manualRows = (meta as any).manualRows as Group['manualRows'];
+    const key = `${dept}__${date}__${time}__${term}__${courseYear || ''}__${studentsPerBench || ''}__${manualRows ? 'manual' : ''}`;
     let g = map.get(key);
-    if (!g) { g = { department: departmentFullName(dept), date, time, term, courseYear, studentsPerBench, seatNoOverride, totalOverride, rows: [] }; map.set(key, g); }
+    if (!g) { g = { department: departmentFullName(dept), date, time, term, courseYear, studentsPerBench, seatNoOverride, totalOverride, manualRows, rows: [] }; map.set(key, g); }
     g.rows.push(row);
   }
   return [...map.values()];

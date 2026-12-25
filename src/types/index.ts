@@ -781,6 +781,14 @@ export interface Timetable {
   createdBy?: string;
 }
 
+export interface GateCopyTableRow {
+  id: string;
+  blockNo: string;
+  courseYear: string;
+  seatNo: string;
+  total: string;
+}
+
 export interface GateCopyDataRow {
   id: string;
   date: string;
@@ -789,6 +797,7 @@ export interface GateCopyDataRow {
   courseYear: string;
   seatNo?: string;
   total?: string;
+  tableRows?: GateCopyTableRow[];
 }
 
 export interface GateCopyConfig {

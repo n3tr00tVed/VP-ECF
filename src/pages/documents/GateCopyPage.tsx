@@ -15,7 +15,7 @@ import { buildCombinedGateCopyDocx, summarizeGateCopyRows, departmentFullName } 
 import { notify } from '@/stores/useUIStore';
 import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
-import type { GateCopyConfig, GateCopyDataRow, Room } from '@/types';
+import type { GateCopyConfig, GateCopyDataRow, GateCopyTableRow, Room } from '@/types';
 import { listGateCopyConfigs, saveGateCopyConfig, deleteGateCopyConfig } from '@/services/repositories/gateCopies';
 import { listActiveTemplates } from '@/services/repositories/templates';
 import { listRooms } from '@/services/repositories/rooms';
@@ -44,8 +44,12 @@ function fmtTime(v: string) {
   return `${hh}:${mm} ${ap}`;
 }
 
+function newTableRow(partial: Partial<GateCopyTableRow> = {}): GateCopyTableRow {
+  return { id: newId(), blockNo: '', courseYear: '', seatNo: '', total: '', ...partial };
+}
+
 function newDataRow(partial: Partial<GateCopyDataRow> = {}): GateCopyDataRow {
-  return { id: newId(), date: '', fromTime: '', toTime: '', courseYear: '', ...partial };
+  return { id: newId(), date: '', fromTime: '', toTime: '', courseYear: '', tableRows: [], ...partial };
 }
 
 function dataRowsFor(cfg: GateCopyConfig): GateCopyDataRow[] {
@@ -190,10 +194,11 @@ export function GateCopyPage() {
     const built = [];
     for (const cfg of source) {
       const hasDataset = Boolean((cfg as any).studentDatasetTemplateId);
-      if (!arr && !hasDataset) throw new Error('No saved seating arrangement found for this exam. Select a student database or generate a seating arrangement.');
+      const hasManual = (cfg.dataRows || []).some((r) => r.tableRows && r.tableRows.length > 0);
+      if (!arr && !hasDataset && !hasManual) throw new Error('No saved seating arrangement found for this exam. Select a student database or generate a seating arrangement.');
       const base = arr ? buildRows(arr, {}) : [];
-      const rows = await resolveGateCopyRows(cfg, base, allRooms);
-      if (rows.length === 0) {
+      const rows = (!arr && !hasDataset) ? [] : await resolveGateCopyRows(cfg, base, allRooms);
+      if (rows.length === 0 && !hasManual) {
         const parts = [cfg.department, ...(cfg.blocks ?? []), ...(((cfg as any).rooms) ?? [])].filter(Boolean);
         throw new Error(`No students match "${cfg.name || 'Gate Copy'}"${parts.length ? ` (${parts.join(', ')})` : ''}. Check its department, block and room filters.`);
       }
@@ -202,7 +207,11 @@ export function GateCopyPage() {
           ? `${fmtTime(row.fromTime)} TO ${fmtTime(row.toTime)}`
           : (row.fromTime ? fmtTime(row.fromTime) : row.toTime ? fmtTime(row.toTime) : '');
         const sectionCfg = { ...cfg, date: row.date || cfg.date, fromTime: row.fromTime || cfg.fromTime, toTime: row.toTime || cfg.toTime, courseYear: row.courseYear || cfg.courseYear };
-        const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: sectionCfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: sectionCfg.courseYear, studentsPerBench: cfg.studentsPerBench, seatNoOverride: row.seatNo, totalOverride: row.total } as any;
+        const computed = rows.length > 0 ? summarizeGateCopyRows(rows as any, {}, row.courseYear || cfg.courseYear, Number(cfg.studentsPerBench ?? 1) as any) : [];
+        const manualRows = row.tableRows && row.tableRows.length > 0
+          ? row.tableRows.map((tr) => ({ room: tr.blockNo || '', className: tr.courseYear || '', seatRange: tr.seatNo || '', total: tr.total || '' }))
+          : (computed.length > 0 ? computed.map((r: any) => ({ room: r.room, className: r.className, seatRange: r.seatRange, total: String(r.total ?? '') })) : null);
+        const meta = { exam: { ...exam, name: `${cfg.term || 'WINTER'} - ${ (exam.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '' } EXAMINATION`.trim(), date: sectionCfg.date || exam.date, session: (time || exam.session) as any }, settings: settings!, rows, templateLabel: 'Gate Copy', courseYear: sectionCfg.courseYear, studentsPerBench: cfg.studentsPerBench, seatNoOverride: row.seatNo, totalOverride: row.total, manualRows } as any;
         built.push({ rows, meta, cfg: sectionCfg });
       }
     }
@@ -393,18 +402,48 @@ export function GateCopyPage() {
                 <div className="mt-6 space-y-8">
                   {draftRows.map((row, idx) => {
                     const computed = previewSections.find((s) => s.key === row.id);
+                    const autoRows: GateCopyTableRow[] = (computed?.rows || []).map((r: any) => ({
+                      id: newId(),
+                      blockNo: r.room || '',
+                      courseYear: r.className || '',
+                      seatNo: r.seatRange || '',
+                      total: String(r.total ?? ''),
+                    }));
+                    const manualRows = row.tableRows && row.tableRows.length > 0 ? row.tableRows : null;
+                    const displayRows = manualRows ?? autoRows;
+
                     const updateRow = (patch: Partial<GateCopyDataRow>) => {
                       const list = [...draftRows];
                       list[idx] = { ...list[idx]!, ...patch };
                       updateDraft({ dataRows: list });
                     };
+                    const setTableRows = (next: GateCopyTableRow[]) => updateRow({ tableRows: next });
+                    const ensureManual = () => manualRows ?? autoRows.map((r) => ({ ...r, id: newId() }));
+                    const updateTableRow = (rowIndex: number, patch: Partial<GateCopyTableRow>) => {
+                      const base = ensureManual();
+                      base[rowIndex] = { ...base[rowIndex]!, ...patch };
+                      setTableRows(base);
+                    };
+                    const addTableRow = () => setTableRows([...ensureManual(), newTableRow()]);
+                    const removeTableRow = (rowIndex: number) => {
+                      const base = ensureManual();
+                      setTableRows(base.filter((_, i) => i !== rowIndex));
+                    };
+                    const autoFillRows = () => {
+                      if (autoRows.length === 0) { notify.error('No rows to auto-fill', 'Check exam/student source and scope filters.'); return; }
+                      setTableRows(autoRows.map((r) => ({ ...r, id: newId() })));
+                    };
+
                     return (
                       <div key={row.id} className="space-y-2">
                         <div className="flex items-start justify-between gap-3">
                           <p className="text-[13px] font-medium">Department: - {draft.department ? departmentFullName(draft.department) : 'All Departments'}</p>
-                          {draftRows.length > 1 && (
-                            <button type="button" className="no-print rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => updateDraft({ dataRows: draftRows.filter((_, i) => i !== idx) })} title="Remove section"><Trash2 className="h-4 w-4" /></button>
-                          )}
+                          <div className="flex items-center gap-2 no-print">
+                            <Button variant="outline" size="sm" onClick={autoFillRows}>Auto-fill rows</Button>
+                            {draftRows.length > 1 && (
+                              <button type="button" className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => updateDraft({ dataRows: draftRows.filter((_, i) => i !== idx) })} title="Remove section"><Trash2 className="h-4 w-4" /></button>
+                            )}
+                          </div>
                         </div>
 
                         <div className="grid gap-3 sm:grid-cols-[160px_120px_120px_minmax(0,1fr)] items-end">
@@ -431,30 +470,46 @@ export function GateCopyPage() {
                           <span className="ml-8 font-medium">TIME:</span> {(row.fromTime || row.toTime) ? `${row.fromTime ? fmtTime(row.fromTime) : ''}${row.fromTime && row.toTime ? ' TO ' : ''}${row.toTime ? fmtTime(row.toTime) : ''}` : '—'}
                         </div>
 
-                        <table className="w-full border-collapse text-[12px]">
-                          <thead>
-                            <tr>
-                              {['SR.NO.', 'Block No.', 'Course & Year', 'Seat No.', 'Total'].map((h) => (
-                                <th key={h} className="border border-slate-800 px-2 py-1 text-center font-bold">{h}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {!computed || computed.rows.length === 0 ? (
-                              <tr><td colSpan={5} className="border border-slate-800 px-2 py-3 text-center text-slate-500">No rows for the selected scope.</td></tr>
-                            ) : (
-                              computed.rows.map((r: any, i: number) => (
-                                <tr key={i}>
-                                  <td className="border border-slate-800 px-2 py-1 text-center">{i + 1}</td>
-                                  <td className="border border-slate-800 px-2 py-1">{r.room}</td>
-                                  <td className="border border-slate-800 px-2 py-1">{r.className || '-'}</td>
-                                  <td className="border border-slate-800 px-2 py-1 whitespace-pre-line">{r.seatRange}</td>
-                                  <td className="border border-slate-800 px-2 py-1 text-center">{r.total}</td>
-                                </tr>
-                              ))
-                            )}
-                          </tbody>
-                        </table>
+                        <div className="overflow-auto">
+                          <table className="w-full border-collapse text-[12px]">
+                            <thead>
+                              <tr>
+                                {['SR.NO.', 'Block No.', 'Course & Year', 'Seat No.', 'Total', ''].map((h) => (
+                                  <th key={h} className="border border-slate-800 px-2 py-1 text-center font-bold">{h}</th>
+                                ))}
+                              </tr>
+                            </thead>
+                            <tbody>
+                              {displayRows.length === 0 ? (
+                                <tr><td colSpan={6} className="border border-slate-800 px-2 py-3 text-center text-slate-500">No rows. Click “Auto-fill rows” or “Add row”.</td></tr>
+                              ) : (
+                                displayRows.map((r, i) => (
+                                  <tr key={manualRows ? r.id : `${row.id}-auto-${i}`}>
+                                    <td className="border border-slate-800 px-2 py-1 text-center w-14">{i + 1}</td>
+                                    <td className="border border-slate-800 px-1 py-1">
+                                      <input className="w-full bg-transparent px-1 py-0.5 outline-none" value={r.blockNo} onChange={(e) => updateTableRow(i, { blockNo: e.target.value })} placeholder="Block" />
+                                    </td>
+                                    <td className="border border-slate-800 px-1 py-1">
+                                      <input className="w-full bg-transparent px-1 py-0.5 outline-none" value={r.courseYear} onChange={(e) => updateTableRow(i, { courseYear: e.target.value })} placeholder="Course & Year" />
+                                    </td>
+                                    <td className="border border-slate-800 px-1 py-1">
+                                      <input className="w-full bg-transparent px-1 py-0.5 outline-none" value={r.seatNo} onChange={(e) => updateTableRow(i, { seatNo: e.target.value })} placeholder="Auto / manual" />
+                                    </td>
+                                    <td className="border border-slate-800 px-1 py-1 w-20">
+                                      <input className="w-full bg-transparent px-1 py-0.5 text-center outline-none" value={r.total} onChange={(e) => updateTableRow(i, { total: e.target.value })} placeholder="Total" />
+                                    </td>
+                                    <td className="border border-slate-800 px-1 py-1 w-10 text-center no-print">
+                                      <button type="button" className="rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => removeTableRow(i)} title="Remove row"><Trash2 className="h-3.5 w-3.5" /></button>
+                                    </td>
+                                  </tr>
+                                ))
+                              )}
+                            </tbody>
+                          </table>
+                        </div>
+                        <div className="no-print">
+                          <Button variant="outline" size="sm" onClick={addTableRow}><Plus className="h-4 w-4 mr-1" />Add row</Button>
+                        </div>
                       </div>
                     );
                   })}
