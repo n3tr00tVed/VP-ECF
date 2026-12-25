@@ -19,7 +19,6 @@ import { buildDoorCopyWorkbook } from '@/services/documents/doorCopy';
 import { fillXlsxTemplate } from '@/services/documents/xlsx';
 import { generateDocument } from '@/services/documents/engine';
 import { listRooms } from '@/services/repositories/rooms';
-import { listSupervisionDatasets } from '@/services/repositories/supervision';
 import { getLatestArrangement } from '@/services/repositories/seating';
 import { listTemplates } from '@/services/repositories/templates';
 import type { DocumentTemplate } from '@/types';
@@ -84,12 +83,10 @@ function DoorCopyPreview({
   rooms,
   heading,
   examTitle,
-  supervisorsLabel,
 }: {
   rooms: Array<{ roomName: string; students: Row[] }>;
   heading: string;
   examTitle: string;
-  supervisorsLabel: string;
 }) {
   return (
     <div id="door-copy-preview" className="form-preview-print space-y-6">
@@ -106,7 +103,6 @@ function DoorCopyPreview({
               <p className="text-[13px] font-bold">{heading}</p>
               <p className="text-[13px] font-bold">{examTitle}</p>
               <p className="mt-3 text-[13px] font-bold">{room.roomName} ({classes})</p>
-              {supervisorsLabel && <p className="mt-1 text-[12px]">Supervisor(s): {supervisorsLabel}</p>}
               <div className="mt-2 overflow-auto">
                 <table className="border-collapse text-[12px]">
                   <thead>
@@ -161,7 +157,6 @@ export function DoorCopyPage() {
   const arrangement = arrangementState.data;
 
   const [roomsSelected, setRoomsSelected] = useState<string[]>([]);
-  const [supervisorsSelected, setSupervisorsSelected] = useState<string[]>([]);
   const [className, setClassName] = useState('');
   const [templateId, setTemplateId] = useState('');
   const [examName, setExamName] = useState('');
@@ -176,7 +171,6 @@ export function DoorCopyPage() {
 
   useEffect(() => {
     setRoomsSelected([]);
-    setSupervisorsSelected([]);
     setClassName('');
   }, [exam?.id]);
 
@@ -197,19 +191,6 @@ export function DoorCopyPage() {
     () => [...new Set(scope.map((r) => r.className).filter(Boolean))].sort().map((v) => ({ value: v, label: v })),
     [scope]
   );
-  const facultyState = useAsync(() => listSupervisionDatasets(), []);
-  const faculties = useMemo(() => {
-    const map = new Map<string, string>();
-    for (const ds of facultyState.data ?? []) {
-      for (const group of ds.departments ?? []) {
-        for (const f of group.faculties ?? []) {
-          map.set(f.id, `${f.name}${f.department ? ` (${f.department})` : ''}`);
-        }
-      }
-    }
-    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
-  }, [facultyState.data]);
-
   const roomOptions = useMemo(() => {
     const set = new Map<string, string>();
     for (const rm of allRooms as any[]) {
@@ -239,9 +220,6 @@ export function DoorCopyPage() {
 
   const heading = institutionDocumentHeading(settings);
   const examTitle = `SEATING ARRANGEMENT FOR ${examName.toUpperCase()} (${academicYear})`;
-  const supervisorsLabel = facultyState.data
-    ? supervisorsSelected.map((id) => faculties.find((f) => f.value === id)?.label ?? id).join(', ')
-    : '';
 
   const meta = useMemo(() => ({
     exam: { ...exam!, name: examName, academicYear, date: exam?.date ?? '' },
@@ -347,35 +325,6 @@ export function DoorCopyPage() {
                 })}
               </div>
             </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-slate-700">Supervisors (uploaded faculties)</label>
-              <div className="max-h-40 overflow-auto rounded-md border border-slate-300 bg-white p-2 space-y-1">
-                <label className="flex items-center gap-2 text-sm text-slate-700">
-                  <input
-                    type="checkbox"
-                    checked={faculties.length > 0 && supervisorsSelected.length === faculties.length}
-                    onChange={() => setSupervisorsSelected(supervisorsSelected.length === faculties.length ? [] : faculties.map((f) => f.value))}
-                  />
-                  <span>All faculties</span>
-                </label>
-                {faculties.map((f) => {
-                  const checked = supervisorsSelected.includes(f.value);
-                  return (
-                    <label key={f.value} className="flex items-center gap-2 text-sm text-slate-700">
-                      <input type="checkbox" checked={checked} onChange={(e) => {
-                        setSupervisorsSelected((cur) => {
-                          const set = new Set(cur);
-                          if (e.target.checked) set.add(f.value); else set.delete(f.value);
-                          return Array.from(set);
-                        });
-                      }} />
-                      <span>{f.label}</span>
-                    </label>
-                  );
-                })}
-                {faculties.length === 0 && <div className="text-xs text-slate-500">No faculties uploaded in Supervision</div>}
-              </div>
-            </div>
             <Select
               label="Class"
               placeholder="All classes"
@@ -407,7 +356,7 @@ export function DoorCopyPage() {
             {hasMappedUpload && uploadedPreviewHtml ? (
               <div id="door-copy-preview" className="form-preview-print overflow-auto rounded border border-slate-300 bg-white p-4 text-slate-900" dangerouslySetInnerHTML={{ __html: uploadedPreviewHtml }} />
             ) : (
-              <DoorCopyPreview rooms={rooms} heading={heading} examTitle={examTitle} supervisorsLabel={supervisorsLabel} />
+              <DoorCopyPreview rooms={rooms} heading={heading} examTitle={examTitle} />
             )}
           </CardBody>
         </Card>
