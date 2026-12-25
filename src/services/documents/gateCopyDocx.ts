@@ -333,8 +333,21 @@ export async function buildCombinedGateCopyDocx(items: Array<{ rows: RowContext[
     const val = t.textContent || '';
     if (/20\d{2}\s*-\s*20\d{2}/.test(val) || /20\d{2}-\d{2}/.test(val)) {
       t.textContent = val.replace(/20\d{2}\s*-\s*20\d{2}/g, ay).replace(/20\d{2}-\d{2}/g, ay);
-    } else if (/\b20\d{2}\b/.test(val) && /(EXAMINATION|EXAM|WINTER|SUMMER|VP\s*EXAM\s*CELL|W-)/i.test(val)) {
+      continue;
+    }
+    if (/\b20\d{2}\b/.test(val) && /(EXAMINATION|EXAM|WINTER|SUMMER|VP\s*EXAM\s*CELL|W-)/i.test(val)) {
       t.textContent = val.replace(/\b20\d{2}\b/g, yr);
+      continue;
+    }
+    // Handle split runs: a bare year node inside a title/footer paragraph.
+    if (/^\s*\/?\s*20\d{2}\s*$/.test(val) || /^\s*20\d{2}\s*$/.test(val)) {
+      // walk up to paragraph
+      let p: any = t.parentNode;
+      while (p && p.localName !== 'p') p = p.parentNode;
+      const pText = p ? getText(p as Element, W) : '';
+      if (/(EXAMINATION|EXAM|WINTER|SUMMER|VP\s*EXAM\s*CELL|W-)/i.test(pText)) {
+        t.textContent = val.replace(/20\d{2}/g, yr);
+      }
     }
   }
 
