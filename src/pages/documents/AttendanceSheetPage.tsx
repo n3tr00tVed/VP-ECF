@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ExcelJS from 'exceljs';
+import PizZip from 'pizzip';
 import { Download, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -17,7 +18,7 @@ import { formatDate, to12Hour } from '@/utils/format';
 import { institutionDisplayName } from '@/utils/institution';
 import { buildRows, type FieldMeta, type RowContext } from '@/services/documents/context';
 import { buildAttendanceSheetGroupsWorkbook, type AttendanceCellSizes } from '@/services/documents/attendanceSheet';
-import { buildAttendanceFromUploadedFormat } from '@/services/documents/attendanceSheetFromTemplate';
+import { fillXlsxTemplate } from '@/services/documents/xlsx';
 import { generateDocument } from '@/services/documents/engine';
 import { buildDatasetRows, listDatasetOptions, type DatasetOption } from '@/services/documents/studentDatasetRows';
 import { FIXED_MAX_BENCHES, FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
@@ -44,6 +45,13 @@ const FORM_HEADERS = [
 
 const DEFAULT_ROOM_NAMES = FIXED_ROOM_PRESETS.flatMap((g) => g.rooms.map((r) => r.name));
 
+function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  const bin = atob(base64);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return bytes.buffer;
+}
+
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
 }
@@ -67,54 +75,37 @@ async function readTemplateCellSizes(template: any): Promise<AttendanceCellSizes
   } catch { return undefined; }
 }
 
-async function renderWorkbookPreview(filledBlob: Blob): Promise<Array<{ room: string; html: string }>> {
-  const wb = new ExcelJS.Workbook();
-  await wb.xlsx.load(await filledBlob.arrayBuffer());
-  return wb.worksheets.map((sheet) => {
-    const maxRow = Math.min(sheet.rowCount, 120);
-    const maxCol = Math.min(Math.max(sheet.columnCount, 5), 16);
-    const mergeMap = new Map<string, { colSpan: number; rowSpan: number; skip: boolean }>();
-    for (const merge of sheet.model.merges ?? []) {
-      const [r1, c1, r2, c2] = merge.split(':').map((part) => {
-        const m = part.match(/([A-Z]+)(\d+)/);
-        if (!m) return [0, 0];
-        let col = 0;
-        for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
-        return [Number(m[2]), col];
-      }) as unknown as [number, number, number, number];
-      for (let r = r1; r <= Math.min(r2, maxRow); r++) {
-        for (let c = c1; c <= Math.min(c2, maxCol); c++) {
-          mergeMap.set(`${r}:${c}`, { colSpan: c2 - c1 + 1, rowSpan: r2 - r1 + 1, skip: !(r === r1 && c === c1) });
-        }
-      }
+async function renderUploadedTemplatePreview(
+  template: any,
+  rows: RowContext[],
+  meta: FieldMeta
+): Promise<string> {
+  const filled = await fillXlsxTemplate(
+    base64ToArrayBuffer(template.sourceFileData || ''),
+    rows,
+    template.mapping!,
+    meta
+  );
+  const workbook = new ExcelJS.Workbook();
+  await workbook.xlsx.load(await filled.arrayBuffer());
+  const sheet = (template.mapping?.sheetName ? workbook.getWorksheet(template.mapping.sheetName) : undefined) ?? workbook.worksheets[0];
+  if (!sheet) return '';
+  const maxRow = Math.min(sheet.rowCount, 60);
+  const maxCol = Math.min(sheet.columnCount, 16);
+  const trs: string[] = [];
+  for (let r = 1; r <= maxRow; r++) {
+    const cells: string[] = [];
+    const row = sheet.getRow(r);
+    for (let c = 1; c <= maxCol; c++) {
+      const value = row.getCell(c).value;
+      const text = value == null ? '' : typeof value === 'object' && 'richText' in value
+        ? (value as ExcelJS.CellRichTextValue).richText.map((t) => t.text).join('')
+        : String(value);
+      cells.push(`<td class="border border-slate-800 px-2 py-0.5 whitespace-pre">${escapeHtml(text)}</td>`);
     }
-    const widths = Array.from({ length: maxCol }, (_, i) => Math.round((Number(sheet.getColumn(i + 1).width) || 12) * 7 + 6));
-    const trs: string[] = [];
-    for (let r = 1; r <= maxRow; r++) {
-      const row = sheet.getRow(r);
-      const height = row.height ? Math.round(Number(row.height) * 1.333) : 24;
-      const cells: string[] = [];
-      for (let c = 1; c <= maxCol; c++) {
-        const merge = mergeMap.get(`${r}:${c}`);
-        if (merge?.skip) continue;
-        const value = row.getCell(c).value;
-        const text = value == null ? '' : typeof value === 'object' && 'richText' in value
-          ? (value as ExcelJS.CellRichTextValue).richText.map((t) => t.text).join('')
-          : typeof value === 'object' && 'text' in value
-            ? String((value as ExcelJS.CellHyperlinkValue).text ?? '')
-            : String(value);
-        const attrs = [
-          'class="border border-slate-800 px-1 py-0.5 whitespace-pre-line align-middle"',
-          merge ? `colspan="${merge.colSpan}" rowspan="${merge.rowSpan}"` : '',
-          String(row.getCell(c).alignment?.horizontal ?? '').includes('center') ? 'style="text-align:center"' : '',
-        ].filter(Boolean).join(' ');
-        cells.push(`<td ${attrs}>${escapeHtml(text)}</td>`);
-      }
-      trs.push(`<tr style="height:${height}px">${cells.join('')}</tr>`);
-    }
-    const colgroup = `<colgroup>${widths.map((w) => `<col style="width:${w}px"/>`).join('')}</colgroup>`;
-    return { room: sheet.name, html: `<table class="border-collapse text-[12px]" style="font-family:Aptos Narrow,Arial Narrow,sans-serif">${colgroup}<tbody>${trs.join('')}</tbody></table>` };
-  });
+    trs.push(`<tr>${cells.join('')}</tr>`);
+  }
+  return `<table class="w-full border-collapse text-[12px]">${trs.join('')}</table>`;
 }
 
 function FormPreview({
@@ -289,7 +280,6 @@ export function AttendanceSheetPage() {
   const [instituteName, setInstituteName] = useState('');
   const [instituteCode, setInstituteCode] = useState('');
   const [uploadedPreviews, setUploadedPreviews] = useState<Array<{ room: string; html: string }>>([]);
-  const [templateBlob, setTemplateBlob] = useState<Blob | null>(null);
   const [cellSizes, setCellSizes] = useState<AttendanceCellSizes | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 
@@ -404,32 +394,23 @@ export function AttendanceSheetPage() {
     return () => { active = false; };
   }, [selectedTemplate]);
 
-  const useUploadedFormat = Boolean(selectedTemplate?.sourceFileData && selectedTemplate.sourceFormat === 'xlsx');
-  const filledGroups = useMemo(() => groups.filter((g) => g.students.length > 0), [groups]);
-
   useEffect(() => {
     let active = true;
     setUploadedPreviews([]);
-    setTemplateBlob(null);
-    if (!useUploadedFormat || !selectedTemplate || filledGroups.length === 0) return;
+    if (!hasMappedUpload || !selectedTemplate || allRows.length === 0) return;
     void (async () => {
-      try {
-        const blob = await buildAttendanceFromUploadedFormat(
-          selectedTemplate.sourceFileData || '',
-          filledGroups.map((g) => ({
-            sheetName: g.room,
-            students: g.students,
-            blockLabel: g.room,
-            courseLabel: g.courseLabel,
-          })),
-          makeMeta(allRows, filledGroups[0].room)
-        );
-        const previews = await renderWorkbookPreview(blob);
-        if (active) { setTemplateBlob(blob); setUploadedPreviews(previews); }
-      } catch { /* ignore */ }
+      const out: Array<{ room: string; html: string }> = [];
+      for (const g of groups) {
+        if (g.students.length === 0) continue;
+        try {
+          const html = await renderUploadedTemplatePreview(selectedTemplate, g.students, makeMeta(g.students, g.room));
+          if (html) out.push({ room: g.room, html });
+        } catch { /* ignore */ }
+      }
+      if (active) setUploadedPreviews(out);
     })();
     return () => { active = false; };
-  }, [useUploadedFormat, selectedTemplate, filledGroups, allRows, examination, examDate, examTime, instituteName, instituteCode, subjectName, subjectCode, supervisorName]);
+  }, [hasMappedUpload, selectedTemplate, groups]);
 
   async function handleDownload() {
     if (!selectedTemplate) {
@@ -443,18 +424,28 @@ export function AttendanceSheetPage() {
     }
     setBusy(true);
     try {
-      if (useUploadedFormat && selectedTemplate) {
-        const blob = templateBlob ?? await buildAttendanceFromUploadedFormat(
-          selectedTemplate.sourceFileData || '',
-          filledGroups.map((g) => ({
-            sheetName: g.room,
-            students: g.students,
-            blockLabel: g.room,
-            courseLabel: g.courseLabel,
-          })),
-          makeMeta(allRows, filledGroups[0].room)
-        );
-        downloadBlob(blob, 'Attendance Sheet.xlsx');
+      if (hasMappedUpload && selectedTemplate.sourceFormat === 'xlsx') {
+        const zip = new PizZip();
+        for (const g of filledGroups) {
+          const blob = await fillXlsxTemplate(
+            base64ToArrayBuffer(selectedTemplate.sourceFileData || ''),
+            g.students,
+            selectedTemplate.mapping!,
+            makeMeta(g.students, g.room)
+          );
+          zip.file(`${g.room} - Attendance Sheet.xlsx`, await blob.arrayBuffer());
+        }
+        if (filledGroups.length === 1) {
+          const only = await fillXlsxTemplate(
+            base64ToArrayBuffer(selectedTemplate.sourceFileData || ''),
+            filledGroups[0].students,
+            selectedTemplate.mapping!,
+            makeMeta(filledGroups[0].students, filledGroups[0].room)
+          );
+          downloadBlob(only, `${filledGroups[0].room} - Attendance Sheet.xlsx`);
+        } else {
+          downloadBlob(new Blob([zip.generate({ type: 'blob' })], { type: 'application/zip' }), 'Attendance Sheets.zip');
+        }
       } else if (hasMappedUpload && arrangement) {
         for (const g of filledGroups) {
           const result = await generateDocument({
@@ -614,12 +605,12 @@ export function AttendanceSheetPage() {
         <Card>
           <CardHeader
             title="Attendance Report Preview"
-            description={useUploadedFormat
-              ? `Using uploaded copy (all cells preserved): ${selectedTemplate?.name ?? ''} · ${allRows.length} student(s)`
+            description={hasMappedUpload
+              ? `Using uploaded copy: ${selectedTemplate?.name ?? ''} · ${allRows.length} student(s)`
               : `${groups.filter((g) => g.students.length > 0).length} room sheet(s) · ${allRows.length} student(s)`}
           />
           <CardBody>
-            {useUploadedFormat && uploadedPreviews.length > 0 ? (
+            {hasMappedUpload && uploadedPreviews.length > 0 ? (
               <div className="form-preview-print space-y-6">
                 {uploadedPreviews.map((p) => (
                   <div key={p.room}>
