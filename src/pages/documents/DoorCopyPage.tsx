@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import ExcelJS from 'exceljs';
+import PizZip from 'pizzip';
 import { Download, Printer } from 'lucide-react';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Button } from '@/components/ui/Button';
@@ -271,6 +272,39 @@ export function DoorCopyPage() {
     }
   }
 
+  async function handleDownloadCombined() {
+    if (!arrangement || scope.length === 0) {
+      notify.error('No seating arrangement found for this exam');
+      return;
+    }
+    setBusy(true);
+    try {
+      if (hasMappedUpload && selectedTemplate?.sourceFormat === 'xlsx') {
+        const roomNames = [...new Set(scope.map((r) => r.room).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        const zip = new PizZip();
+        for (const room of roomNames) {
+          const roomRows = scope.filter((r) => r.room === room);
+          const blob = await fillXlsxTemplate(
+            base64ToArrayBuffer(selectedTemplate.sourceFileData || ''),
+            roomRows,
+            selectedTemplate.mapping!,
+            { ...meta, rows: roomRows, room, rooms: [room] }
+          );
+          zip.file(`${room} - Door Copy.xlsx`, await blob.arrayBuffer());
+        }
+        downloadBlob(new Blob([zip.generate({ type: 'blob' })], { type: 'application/zip' }), 'Door Copies Combined.zip');
+      } else {
+        const blob = await buildDoorCopyWorkbook(scope, { ...meta, rows: scope });
+        downloadBlob(blob, 'Door Copy Combined.xlsx');
+      }
+      notify.success('Combined door copy downloaded');
+    } catch (e) {
+      notify.error('Could not generate combined door copy', toErrorMessage(e));
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -286,6 +320,9 @@ export function DoorCopyPage() {
             </Button>
             <Button size="sm" disabled={busy || rows.length === 0} onClick={() => void handleDownload()}>
               <Download className="h-4 w-4 mr-2" />Download Door Copy
+            </Button>
+            <Button variant="outline" size="sm" disabled={busy || scope.length === 0} onClick={() => void handleDownloadCombined()}>
+              <Download className="h-4 w-4 mr-2" />Download combined (all rooms)
             </Button>
           </div>
         }
