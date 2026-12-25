@@ -29,14 +29,6 @@ function formatSlashDate(iso: string): string {
   return `${d}/${m}/${y}`;
 }
 
-function academicYearSuffix(): { ay: string; yr: string } {
-  const ay = (settingsAcademicYear() || '2026-27').trim();
-  return { ay, yr: ay.match(/(20\d{2})/)?.[1] || '2026' };
-}
-
-function settingsAcademicYear(): string {
-  try { return useSettingsStore.getState().settings?.defaultAcademicYear || ''; } catch { return ''; }
-}
 
 const DEPTS = [
   { value: '', label: 'All departments' },
@@ -66,69 +58,6 @@ function makeNew(userId?: string): GateCopyConfig {
   return { id: newId(), name: 'Gate Copy', department: '', term: 'WINTER', studentsPerBench: 1, date: '', fromTime: '', toTime: '', blocks: [], dataRows: [newDataRow()], createdAt: now, updatedAt: now, createdBy: userId };
 }
 
-function GateCopyFormatPreview({
-  sections,
-  instituteName,
-  instituteCode,
-}: {
-  sections: Array<{
-    key: string;
-    department: string;
-    date: string;
-    time: string;
-    term: string;
-    rows: Array<{ room: string; className: string; seatRange: string; total: string }>;
-  }>;
-  instituteName: string;
-  instituteCode: string;
-}) {
-  const { yr } = academicYearSuffix();
-  return (
-    <div id="gate-copy-preview" className="form-preview-print space-y-8 rounded border border-slate-300 bg-white p-6 text-slate-900 shadow-sm">
-      <div className="text-center">
-        <p className="text-sm font-bold tracking-wide">{instituteName}{instituteCode ? ` (${instituteCode})` : ''}</p>
-        <p className="mt-1 text-sm font-bold">{(sections[0]?.term || 'WINTER')} - {yr} EXAMINATION</p>
-        <p className="mt-1 text-sm font-bold underline">SEATING ARRANGEMENT</p>
-      </div>
-      {sections.length === 0 ? (
-        <EmptyState title="No gate copy data" description="Save a config or select rooms to see the formatted seating arrangement." />
-      ) : (
-        sections.map((sec) => (
-          <div key={sec.key} className="space-y-2">
-            <p className="text-[13px]">Department: - {sec.department === 'All Departments' ? 'All Departments' : departmentFullName(sec.department)}</p>
-            <p className="text-[13px] whitespace-pre">DATE:  {sec.date}                                    TIME: {sec.time}</p>
-            <table className="w-full border-collapse text-[12px]">
-              <thead>
-                <tr>
-                  {['SR.NO.', 'Block No.', 'Course & Year', 'Seat No.', 'Total'].map((h) => (
-                    <th key={h} className="border border-slate-800 px-2 py-1 text-center font-bold">{h}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sec.rows.length === 0 ? (
-                  <tr><td colSpan={5} className="border border-slate-800 px-2 py-2 text-center text-slate-500">No room rows</td></tr>
-                ) : (
-                  sec.rows.map((r, i) => (
-                    <tr key={i}>
-                      <td className="border border-slate-800 px-2 py-1 text-center">{i + 1}</td>
-                      <td className="border border-slate-800 px-2 py-1">{r.room}</td>
-                      <td className="border border-slate-800 px-2 py-1">{r.className || '-'}</td>
-                      <td className="border border-slate-800 px-2 py-1 whitespace-pre-line">{r.seatRange}</td>
-                      <td className="border border-slate-800 px-2 py-1 text-center">{r.total}</td>
-                    </tr>
-                  ))
-                )}
-              </tbody>
-            </table>
-          </div>
-        ))
-      )}
-      <p className="pt-6 text-center text-[11px]">VP EXAM CELL CT-1-SA-W- {yr}</p>
-    </div>
-  );
-}
-
 export function GateCopyPage() {
   const exam = useExamStore((s) => s.selected());
   const settings = useSettingsStore((s) => s.settings);
@@ -145,13 +74,10 @@ export function GateCopyPage() {
   const [datasetOptions, setDatasetOptions] = useState<DatasetOption[]>([]);
   const [allRooms, setAllRooms] = useState<Room[]>([]);
   const [arrangement, setArrangement] = useState<any>(null);
-  const [baseRows, setBaseRows] = useState<any[]>([]);
 
   const [roomPickerOpen, setRoomPickerOpen] = useState(false);
   const [blockPickerOpen, setBlockPickerOpen] = useState(false);
 
-  const [previewRoom, setPreviewRoom] = useState('');
-  const [previewClass, setPreviewClass] = useState('');
   const [previewSections, setPreviewSections] = useState<Array<{ key: string; department: string; date: string; time: string; term: string; rows: any[] }>>([]);
   const [resolvedCount, setResolvedCount] = useState(0);
   const [previewNote, setPreviewNote] = useState('');
@@ -188,12 +114,11 @@ export function GateCopyPage() {
   })(); }, []);
 
   useEffect(() => { (async () => {
-    if (!exam) { setArrangement(null); setBaseRows([]); return; }
+    if (!exam) { setArrangement(null); return; }
     try {
       const arr = await getLatestArrangement(exam.id);
       setArrangement(arr ?? null);
-      setBaseRows(arr ? buildRows(arr, {}) : []);
-    } catch { setArrangement(null); setBaseRows([]); }
+    } catch { setArrangement(null); }
   })(); }, [exam?.id]);
 
   // Preview follows the current draft/options.
@@ -201,10 +126,8 @@ export function GateCopyPage() {
     let active = true;
     void (async () => {
       const base = arrangement ? buildRows(arrangement, {}) : [];
-      let rows = await resolveGateCopyRows(draft, base, allRooms);
+      const rows = await resolveGateCopyRows(draft, base, allRooms);
       const totalResolved = rows.length;
-      if (previewRoom) rows = rows.filter((r: any) => String(r.room).toUpperCase() === previewRoom.toUpperCase() || String(r.roomId).toUpperCase() === previewRoom.toUpperCase());
-      if (previewClass) rows = rows.filter((r: any) => String(r.className).toUpperCase() === previewClass.toUpperCase());
 
       const sections: Array<{ key: string; department: string; date: string; time: string; term: string; rows: any[] }> = [];
       if (rows.length > 0) {
@@ -235,12 +158,7 @@ export function GateCopyPage() {
       } else setPreviewNote(`${totalResolved} student row(s) matched. Preview updates with your selections.`);
     })();
     return () => { active = false; };
-  }, [arrangement, draft, allRooms, previewRoom, previewClass, exam?.name, exam?.date, exam?.startTime, exam?.endTime, exam?.id]);
-
-  const classOptions = Array.from(new Set([
-    ...baseRows.map((r: any) => r.className).filter(Boolean),
-    ...datasetOptions.flatMap((d) => d.students.map((s) => s.className)).filter(Boolean),
-  ])).sort();
+  }, [arrangement, draft, allRooms, exam?.name, exam?.date, exam?.startTime, exam?.endTime, exam?.id]);
 
   const availableBlocks = Array.from(new Set(allRooms.map((r: any) => r.block).filter(Boolean))).sort();
   const roomsForSelectedBlocks = allRooms.filter((rm: any) => {
@@ -321,18 +239,19 @@ export function GateCopyPage() {
   }
 
   const draftRows = dataRowsFor(draft);
+  const year = (exam?.academicYear || settings?.defaultAcademicYear || '').match(/(20\d{2})/)?.[1] || '2026';
 
   return (
     <div>
       <PageHeader
         title="Seating Chart / Gate Copy"
-        description="Build gate copy in the uploaded format. Select options, edit data rows, preview, then download."
+        description="Create gate copy in the same format as the uploaded seating arrangement."
         actions={
           <div className="flex flex-wrap gap-2">
-            <Link to="/templates?type=gate_copy"><Button variant="outline" size="sm">Upload Gate Copy format</Button></Link>
+            <Link to="/templates?type=gate_copy"><Button variant="outline" size="sm">Upload format</Button></Link>
             <Link to="/templates?type=student_dataset"><Button variant="outline" size="sm">Upload Student Database</Button></Link>
-            <Button variant="outline" size="sm" disabled={busy} onClick={() => void downloadCombined()}><Download className="h-4 w-4 mr-2" />Download combined (all saved)</Button>
-            <Button variant="outline" size="sm" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />Print preview</Button>
+            <Button variant="outline" size="sm" disabled={busy} onClick={() => void downloadCombined()}><Download className="h-4 w-4 mr-2" />Download combined</Button>
+            <Button variant="outline" size="sm" onClick={() => window.print()}><Printer className="h-4 w-4 mr-2" />Print</Button>
           </div>
         }
       />
@@ -341,45 +260,45 @@ export function GateCopyPage() {
         {previewNote || 'Configure options to build the gate copy.'}
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-1">
-          <CardHeader title="Saved Gate Copies" description={loading ? 'Loading...' : `${items.length} saved`} />
-          <CardBody className="space-y-2">
-            <Button variant="outline" size="sm" onClick={() => { setSelectedId(''); setDraft(makeNew(user?.id)); }}><Plus className="h-4 w-4 mr-2" />New</Button>
-            {items.length === 0 ? <EmptyState title="No saved gate copies" description="Create and save a gate copy config." /> : (
-              <div className="overflow-auto rounded-lg border border-slate-200">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-slate-50">
-                    <tr>
-                      <th className="px-2 py-2 text-left font-medium text-slate-600">Name</th>
-                      <th className="px-2 py-2 text-left font-medium text-slate-600">Dept</th>
-                      <th className="px-2 py-2 text-left font-medium text-slate-600">Actions</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {items.map((it) => (
-                      <tr key={it.id} className={`border-t border-slate-100 ${selectedId === it.id ? 'bg-blue-50' : ''}`}>
-                        <td className="px-2 py-2 truncate max-w-[140px]">{it.name || 'Gate Copy'}</td>
-                        <td className="px-2 py-2">{it.department || 'All'}</td>
-                        <td className="px-2 py-2">
-                          <div className="flex items-center gap-2">
-                            <button className="text-blue-600 hover:underline text-xs" onClick={() => { setSelectedId(it.id); setDraft(it); }}>Edit</button>
-                            <button className="text-slate-400 hover:text-red-600" onClick={() => void handleDelete(it.id)} title="Delete"><Trash2 className="h-4 w-4" /></button>
-                          </div>
-                        </td>
+      <div className="grid gap-6 xl:grid-cols-[280px_minmax(0,1fr)]">
+        <div className="space-y-4">
+          <Card>
+            <CardHeader title="Saved Gate Copies" description={loading ? 'Loading...' : `${items.length} saved`} />
+            <CardBody className="space-y-2">
+              <Button variant="outline" size="sm" onClick={() => { setSelectedId(''); setDraft(makeNew(user?.id)); }}><Plus className="h-4 w-4 mr-2" />New</Button>
+              {items.length === 0 ? <EmptyState title="No saved gate copies" description="Create and save a gate copy config." /> : (
+                <div className="overflow-auto rounded-lg border border-slate-200">
+                  <table className="min-w-full text-sm">
+                    <thead className="bg-slate-50">
+                      <tr>
+                        <th className="px-2 py-2 text-left font-medium text-slate-600">Name</th>
+                        <th className="px-2 py-2 text-left font-medium text-slate-600">Dept</th>
+                        <th className="px-2 py-2"></th>
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
-          </CardBody>
-        </Card>
+                    </thead>
+                    <tbody>
+                      {items.map((it) => (
+                        <tr key={it.id} className={`border-t border-slate-100 ${selectedId === it.id ? 'bg-blue-50' : ''}`}>
+                          <td className="px-2 py-2 truncate max-w-[140px]">{it.name || 'Gate Copy'}</td>
+                          <td className="px-2 py-2">{it.department || 'All'}</td>
+                          <td className="px-2 py-2">
+                            <div className="flex items-center gap-2">
+                              <button className="text-blue-600 hover:underline text-xs" onClick={() => { setSelectedId(it.id); setDraft(it); }}>Edit</button>
+                              <button className="text-slate-400 hover:text-red-600" onClick={() => void handleDelete(it.id)} title="Delete"><Trash2 className="h-4 w-4" /></button>
+                            </div>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </CardBody>
+          </Card>
 
-        <Card className="lg:col-span-2">
-          <CardHeader title={selectedId ? 'Edit Gate Copy' : 'New Gate Copy'} description="Select scope and fill data rows. Preview updates automatically." />
-          <CardBody className="space-y-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <Card>
+            <CardHeader title="Settings / Scope" description="Options used to generate the rows." />
+            <CardBody className="space-y-3">
               <Input label="Config name" value={draft.name} onChange={(e) => updateDraft({ name: e.target.value })} />
               <Select
                 label="Gate Copy / Seating format"
@@ -447,112 +366,107 @@ export function GateCopyPage() {
                   </div>
                 )}
               </div>
-            </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between gap-3">
-                <div>
-                  <div className="text-sm font-medium text-slate-800">Data Rows</div>
-                  <div className="text-xs text-slate-500">Each row becomes a gate-copy section. Enter any Course &amp; Year / combination (stacked ranges use “,&amp;” on the next line).</div>
+              <div className="flex flex-wrap gap-2 pt-2">
+                <Button onClick={() => void handleSave()} loading={busy} disabled={busy}><Save className="h-4 w-4 mr-2" />Save</Button>
+                <Button variant="outline" onClick={() => void downloadOne(draft)} loading={busy} disabled={busy}><Download className="h-4 w-4 mr-2" />Download</Button>
+              </div>
+            </CardBody>
+          </Card>
+        </div>
+
+        <div className="space-y-4">
+          <Card>
+            <CardHeader
+              title="Gate Copy Format"
+              description="This editor follows the uploaded seating-arrangement format. Fill section details; table rows are generated from the selected scope."
+              actions={<Button variant="outline" size="sm" onClick={() => updateDraft({ dataRows: [...draftRows, newDataRow()] })}><Plus className="h-4 w-4 mr-1" />Add section</Button>}
+            />
+            <CardBody>
+              <div id="gate-copy-preview" className="form-preview-print rounded border border-slate-300 bg-white p-6 text-slate-900 shadow-sm">
+                <div className="text-center">
+                  <p className="text-sm font-bold tracking-wide">{institutionDisplayName(settings?.institutionName || 'Vidyalankar Polytechnic')}{settings?.institutionCode ? ` (${settings.institutionCode})` : ''}</p>
+                  <p className="mt-1 text-sm font-bold">{draft.term || 'WINTER'} - {year} EXAMINATION</p>
+                  <p className="mt-1 text-sm font-bold underline">SEATING ARRANGEMENT</p>
                 </div>
-                <Button variant="outline" size="sm" onClick={() => updateDraft({ dataRows: [...draftRows, newDataRow()] })}><Plus className="h-4 w-4 mr-1" />Add row</Button>
-              </div>
-              <div className="overflow-auto rounded-lg border border-slate-200">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-slate-50">
-                    <tr>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Date</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">From</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">To</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Course &amp; Year</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Seat No. (optional)</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Total (optional)</th>
-                      <th className="px-3 py-2 w-12"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {draftRows.map((row, idx) => {
-                      const computed = previewSections.find((s) => s.key === row.id);
-                      const updateRow = (patch: Partial<GateCopyDataRow>) => {
-                        const list = [...draftRows];
-                        list[idx] = { ...list[idx]!, ...patch };
-                        updateDraft({ dataRows: list });
-                      };
-                      return (
-                        <>
-                          <tr key={row.id} className="border-t border-slate-100">
-                            <td className="px-2 py-1.5"><input type="date" className="app-input !py-1.5" value={row.date || ''} onChange={(e) => updateRow({ date: e.target.value })} /></td>
-                            <td className="px-2 py-1.5"><input type="time" className="app-input !py-1.5 w-28" value={row.fromTime || ''} onChange={(e) => updateRow({ fromTime: e.target.value })} /></td>
-                            <td className="px-2 py-1.5"><input type="time" className="app-input !py-1.5 w-28" value={row.toTime || ''} onChange={(e) => updateRow({ toTime: e.target.value })} /></td>
-                            <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.courseYear || ''} onChange={(e) => updateRow({ courseYear: e.target.value })} placeholder="Enter course & year" /></td>
-                            <td className="px-2 py-1.5"><input className="app-input !py-1.5 w-36" value={row.seatNo || ''} onChange={(e) => updateRow({ seatNo: e.target.value })} placeholder="Auto" /></td>
-                            <td className="px-2 py-1.5"><input className="app-input !py-1.5 w-20" value={row.total || ''} onChange={(e) => updateRow({ total: e.target.value })} placeholder="Auto" /></td>
-                            <td className="px-2 py-1.5 text-right">
-                              {draftRows.length > 1 && (
-                                <button type="button" className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => updateDraft({ dataRows: draftRows.filter((_, i) => i !== idx) })}><Trash2 className="h-4 w-4" /></button>
-                              )}
-                            </td>
-                          </tr>
-                          {computed && computed.rows.length > 0 && (
-                            <tr key={`${row.id}-detail`} className="border-t border-slate-100 bg-slate-50/60">
-                              <td colSpan={7} className="px-3 py-2">
-                                <div className="text-xs font-medium text-slate-600 mb-1">Generated seat numbers (auto)</div>
-                                <table className="w-full border-collapse text-xs">
-                                  <thead>
-                                    <tr>
-                                      <th className="border border-slate-300 px-2 py-1 text-center font-semibold w-14">SR.NO.</th>
-                                      <th className="border border-slate-300 px-2 py-1 text-left font-semibold w-24">Block No.</th>
-                                      <th className="border border-slate-300 px-2 py-1 text-left font-semibold w-32">Course &amp; Year</th>
-                                      <th className="border border-slate-300 px-2 py-1 text-left font-semibold">Seat No.</th>
-                                      <th className="border border-slate-300 px-2 py-1 text-right font-semibold w-16">Total</th>
-                                    </tr>
-                                  </thead>
-                                  <tbody>
-                                    {computed.rows.map((r: any, i: number) => (
-                                      <tr key={i}>
-                                        <td className="border border-slate-300 px-2 py-1 text-center tabular-nums">{i + 1}</td>
-                                        <td className="border border-slate-300 px-2 py-1">{r.room}</td>
-                                        <td className="border border-slate-300 px-2 py-1">{r.className || '-'}</td>
-                                        <td className="border border-slate-300 px-2 py-1 whitespace-pre-line font-mono">{r.seatRange}</td>
-                                        <td className="border border-slate-300 px-2 py-1 text-right tabular-nums">{r.total}</td>
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                </table>
-                              </td>
-                            </tr>
+
+                <div className="mt-6 space-y-8">
+                  {draftRows.map((row, idx) => {
+                    const computed = previewSections.find((s) => s.key === row.id);
+                    const updateRow = (patch: Partial<GateCopyDataRow>) => {
+                      const list = [...draftRows];
+                      list[idx] = { ...list[idx]!, ...patch };
+                      updateDraft({ dataRows: list });
+                    };
+                    return (
+                      <div key={row.id} className="space-y-2">
+                        <div className="flex items-start justify-between gap-3">
+                          <p className="text-[13px] font-medium">Department: - {draft.department ? departmentFullName(draft.department) : 'All Departments'}</p>
+                          {draftRows.length > 1 && (
+                            <button type="button" className="no-print rounded p-1 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => updateDraft({ dataRows: draftRows.filter((_, i) => i !== idx) })} title="Remove section"><Trash2 className="h-4 w-4" /></button>
                           )}
-                        </>
-                      );
-                    })}
-                  </tbody>
-                </table>
+                        </div>
+
+                        <div className="grid gap-3 sm:grid-cols-[160px_120px_120px_minmax(0,1fr)] items-end">
+                          <label className="block">
+                            <span className="mb-1 block text-xs font-medium text-slate-600">Date</span>
+                            <input type="date" className="app-input !py-1.5" value={row.date || ''} onChange={(e) => updateRow({ date: e.target.value })} />
+                          </label>
+                          <label className="block">
+                            <span className="mb-1 block text-xs font-medium text-slate-600">From</span>
+                            <input type="time" className="app-input !py-1.5" value={row.fromTime || ''} onChange={(e) => updateRow({ fromTime: e.target.value })} />
+                          </label>
+                          <label className="block">
+                            <span className="mb-1 block text-xs font-medium text-slate-600">To</span>
+                            <input type="time" className="app-input !py-1.5" value={row.toTime || ''} onChange={(e) => updateRow({ toTime: e.target.value })} />
+                          </label>
+                          <label className="block">
+                            <span className="mb-1 block text-xs font-medium text-slate-600">Course &amp; Year (any / combined)</span>
+                            <input className="app-input !py-1.5" value={row.courseYear || ''} onChange={(e) => updateRow({ courseYear: e.target.value })} placeholder="e.g. IF3K-A/B" />
+                          </label>
+                        </div>
+
+                        <div className="text-[12px] text-slate-600">
+                          <span className="font-medium">DATE:</span> {formatSlashDate(row.date || exam?.date || '')}
+                          <span className="ml-8 font-medium">TIME:</span> {(row.fromTime || row.toTime) ? `${row.fromTime ? fmtTime(row.fromTime) : ''}${row.fromTime && row.toTime ? ' TO ' : ''}${row.toTime ? fmtTime(row.toTime) : ''}` : '—'}
+                        </div>
+
+                        <table className="w-full border-collapse text-[12px]">
+                          <thead>
+                            <tr>
+                              {['SR.NO.', 'Block No.', 'Course & Year', 'Seat No.', 'Total'].map((h) => (
+                                <th key={h} className="border border-slate-800 px-2 py-1 text-center font-bold">{h}</th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {!computed || computed.rows.length === 0 ? (
+                              <tr><td colSpan={5} className="border border-slate-800 px-2 py-3 text-center text-slate-500">No rows for the selected scope.</td></tr>
+                            ) : (
+                              computed.rows.map((r: any, i: number) => (
+                                <tr key={i}>
+                                  <td className="border border-slate-800 px-2 py-1 text-center">{i + 1}</td>
+                                  <td className="border border-slate-800 px-2 py-1">{r.room}</td>
+                                  <td className="border border-slate-800 px-2 py-1">{r.className || '-'}</td>
+                                  <td className="border border-slate-800 px-2 py-1 whitespace-pre-line">{r.seatRange}</td>
+                                  <td className="border border-slate-800 px-2 py-1 text-center">{r.total}</td>
+                                </tr>
+                              ))
+                            )}
+                          </tbody>
+                        </table>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <p className="pt-8 text-center text-[11px]">VP EXAM CELL CT-1-SA-W- {year}</p>
               </div>
-            </div>
+            </CardBody>
+          </Card>
 
-            <div className="flex flex-wrap gap-2">
-              <Button onClick={() => void handleSave()} loading={busy} disabled={busy}><Save className="h-4 w-4 mr-2" />Save</Button>
-              <Button variant="outline" onClick={() => void downloadOne(draft)} loading={busy} disabled={busy}><Download className="h-4 w-4 mr-2" />Download</Button>
-            </div>
-          </CardBody>
-        </Card>
+        </div>
       </div>
-
-      <Card className="mt-6">
-        <CardHeader title="Seating Arrangement Preview (Gate Copy format)" description="Preview updates automatically from the options you select." />
-        <CardBody className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Select label="Filter room (preview only)" value={previewRoom} onChange={(e) => setPreviewRoom(e.target.value)} options={[{ value: '', label: 'All rooms' }, ...Array.from(new Set([...baseRows.map((r: any) => r.room).filter(Boolean), ...allRooms.map((rm: any) => rm.roomNumber || rm.name).filter(Boolean)])).sort((a: any, b: any) => String(a).localeCompare(String(b), undefined, { numeric: true })).map((v: any) => ({ value: String(v), label: String(v) }))]} />
-            <Select label="Filter class (preview only)" value={previewClass} onChange={(e) => setPreviewClass(e.target.value)} options={[{ value: '', label: 'All classes' }, ...classOptions.map((v) => ({ value: String(v), label: String(v) }))]} />
-          </div>
-          {previewSections.length === 0 && <EmptyState title="No preview rows" description="Select a student database or seating arrangement, then check department/block/room filters." />}
-          <GateCopyFormatPreview
-            sections={previewSections}
-            instituteName={institutionDisplayName(settings?.institutionName || 'Vidyalankar Polytechnic')}
-            instituteCode={settings?.institutionCode || '0568'}
-          />
-        </CardBody>
-      </Card>
     </div>
   );
 }
