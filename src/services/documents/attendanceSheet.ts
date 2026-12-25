@@ -46,10 +46,18 @@ export interface AttendanceSheetGroup {
   courseLabel: string;
 }
 
+/** Cell dimensions (Excel units) extracted from an uploaded format, if available. */
+export interface AttendanceCellSizes {
+  columnWidths?: number[];
+  headerRowHeight?: number;
+  dataRowHeight?: number;
+}
+
 /** Build one workbook with one Form 17 worksheet per group (room or class). */
 export async function buildAttendanceSheetGroupsWorkbook(
   groups: AttendanceSheetGroup[],
-  meta: FieldMeta
+  meta: FieldMeta,
+  sizes?: AttendanceCellSizes
 ): Promise<Blob> {
   const workbook = new ExcelJS.Workbook();
   const instName = institutionDisplayName(meta.settings.institutionName);
@@ -62,12 +70,9 @@ export async function buildAttendanceSheetGroupsWorkbook(
     const sheetName = sanitizeSpreadsheetValue(group.sheetName).replace(/[\\/*?:[\]]/g, '-').slice(0, 31) || 'Attendance';
     const sheet = workbook.addWorksheet(sheetName);
 
-    // Column widths (match format)
-    sheet.getColumn(1).width = 8;   // Sr No
-    sheet.getColumn(2).width = 16;  // Exam Seat No
-    sheet.getColumn(3).width = 18;  // Main Answer Book
-    sheet.getColumn(4).width = 20;  // Suppliments
-    sheet.getColumn(5).width = 22;  // Signature
+    // Column widths (match format or uploaded copy)
+    const widths = sizes?.columnWidths ?? [8, 16, 18, 20, 22];
+    for (let c = 1; c <= 5; c++) sheet.getColumn(c).width = widths[c - 1] ?? [8, 16, 18, 20, 22][c - 1];
 
     // Row 2: Board title
     sheet.mergeCells(2, 1, 2, 5);
@@ -104,7 +109,7 @@ export async function buildAttendanceSheetGroupsWorkbook(
     headers.forEach((h, i) => {
       setCell(sheet, 9, i + 1, h, { center: true, bold: false, size: 12, border: true, wrap: true });
     });
-    sheet.getRow(9).height = 28;
+    sheet.getRow(9).height = sizes?.headerRowHeight ?? 28;
 
     // Data rows: at least 40 slots (as per format), or more if needed
     const slotCount = Math.max(40, group.students.length);
@@ -116,7 +121,7 @@ export async function buildAttendanceSheetGroupsWorkbook(
       setCell(sheet, r, 3, '', { center: true, border: true });
       setCell(sheet, r, 4, '', { center: true, border: true });
       setCell(sheet, r, 5, '', { center: true, border: true });
-      sheet.getRow(r).height = 18;
+      sheet.getRow(r).height = sizes?.dataRowHeight ?? 18;
     }
 
     const footerStart = 10 + slotCount;

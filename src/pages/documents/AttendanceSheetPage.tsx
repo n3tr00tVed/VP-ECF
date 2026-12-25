@@ -17,7 +17,7 @@ import { downloadBlob } from '@/utils/download';
 import { formatDate, to12Hour } from '@/utils/format';
 import { institutionDisplayName } from '@/utils/institution';
 import { buildRows, type FieldMeta, type RowContext } from '@/services/documents/context';
-import { buildAttendanceSheetGroupsWorkbook } from '@/services/documents/attendanceSheet';
+import { buildAttendanceSheetGroupsWorkbook, type AttendanceCellSizes } from '@/services/documents/attendanceSheet';
 import { fillXlsxTemplate } from '@/services/documents/xlsx';
 import { generateDocument } from '@/services/documents/engine';
 import { buildDatasetRows, listDatasetOptions, type DatasetOption } from '@/services/documents/studentDatasetRows';
@@ -54,6 +54,25 @@ function base64ToArrayBuffer(base64: string): ArrayBuffer {
 
 function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]!));
+}
+
+async function readTemplateCellSizes(template: any): Promise<AttendanceCellSizes | undefined> {
+  try {
+    if (!template?.sourceFileData || template.sourceFormat !== 'xlsx') return undefined;
+    const bin = atob(template.sourceFileData);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(bytes.buffer);
+    const sheet = wb.worksheets[0];
+    if (!sheet) return undefined;
+    const columnWidths = [1, 2, 3, 4, 5].map((c) => Number(sheet.getColumn(c).width) || undefined);
+    return {
+      columnWidths: columnWidths.every((w) => w === undefined) ? undefined : columnWidths.map((w) => w ?? 12),
+      headerRowHeight: sheet.getRow(9).height ? Number(sheet.getRow(9).height) : undefined,
+      dataRowHeight: sheet.getRow(10).height ? Number(sheet.getRow(10).height) : undefined,
+    };
+  } catch { return undefined; }
 }
 
 async function renderUploadedTemplatePreview(
@@ -99,6 +118,7 @@ function FormPreview({
   subjectCode,
   supervisorName,
   showStudentData,
+  cellSizes,
 }: {
   groups: Array<{ room: string; courseLabel: string; students: RowContext[] }>;
   instituteName: string;
@@ -109,7 +129,11 @@ function FormPreview({
   subjectCode: string;
   supervisorName: string;
   showStudentData: boolean;
+  cellSizes?: AttendanceCellSizes;
 }) {
+  const widths = (cellSizes?.columnWidths ?? [8, 16, 18, 20, 22]).map((w) => Math.round(w * 7 + 6));
+  const headerHeightPx = Math.round((cellSizes?.headerRowHeight ?? 28) * 1.333);
+  const dataHeightPx = Math.round((cellSizes?.dataRowHeight ?? 18) * 1.333);
   return (
     <div id="attendance-form-preview" className="form-preview-print space-y-6">
       {groups.length === 0 ? (
@@ -135,11 +159,14 @@ function FormPreview({
                 <div>Name of Supervisor: <span className="font-medium">{supervisorName}</span></div>
               </div>
               <div className="mt-3 overflow-auto">
-                <table className="w-full border-collapse text-[12px]">
+                <table className="border-collapse text-[12px]" style={{ fontFamily: 'Aptos Narrow, Arial Narrow, sans-serif' }}>
+                  <colgroup>
+                    {widths.map((w, i) => <col key={i} style={{ width: `${w}px` }} />)}
+                  </colgroup>
                   <thead>
-                    <tr>
+                    <tr style={{ height: `${headerHeightPx}px` }}>
                       {FORM_HEADERS.map((h, i) => (
-                        <th key={i} className="border border-slate-800 px-1 py-1 text-center font-normal whitespace-pre-line align-middle">
+                        <th key={i} className="border border-slate-800 px-1 py-1 text-center font-normal whitespace-pre-line align-middle" style={{ height: `${headerHeightPx}px` }}>
                           {h}
                         </th>
                       ))}
@@ -149,9 +176,9 @@ function FormPreview({
                     {Array.from({ length: slotCount }, (_, i) => {
                       const student = group.students[i];
                       return (
-                        <tr key={i} className="h-6">
-                          <td className="border border-slate-800 px-1 text-center">{i + 1}</td>
-                          <td className="border border-slate-800 px-1 text-center">{student?.registerNumber ?? ''}</td>
+                        <tr key={i} style={{ height: `${dataHeightPx}px` }}>
+                          <td className="border border-slate-800 px-1 text-center" style={{ height: `${dataHeightPx}px` }}>{i + 1}</td>
+                          <td className="border border-slate-800 px-1 text-center" style={{ height: `${dataHeightPx}px` }}>{student?.registerNumber ?? ''}</td>
                           <td className="border border-slate-800 px-1" />
                           <td className="border border-slate-800 px-1" />
                           <td className="border border-slate-800 px-1" />
@@ -253,6 +280,7 @@ export function AttendanceSheetPage() {
   const [instituteName, setInstituteName] = useState('');
   const [instituteCode, setInstituteCode] = useState('');
   const [uploadedPreviews, setUploadedPreviews] = useState<Array<{ room: string; html: string }>>([]);
+  const [cellSizes, setCellSizes] = useState<AttendanceCellSizes | undefined>(undefined);
   const [busy, setBusy] = useState(false);
 
   useEffect(() => {
@@ -361,6 +389,13 @@ export function AttendanceSheetPage() {
 
   useEffect(() => {
     let active = true;
+    setCellSizes(undefined);
+    void readTemplateCellSizes(selectedTemplate).then((s) => { if (active) setCellSizes(s); });
+    return () => { active = false; };
+  }, [selectedTemplate]);
+
+  useEffect(() => {
+    let active = true;
     setUploadedPreviews([]);
     if (!hasMappedUpload || !selectedTemplate || allRows.length === 0) return;
     void (async () => {
@@ -433,7 +468,8 @@ export function AttendanceSheetPage() {
             blockLabel: g.room,
             courseLabel: g.courseLabel,
           })),
-          makeMeta(allRows, filledGroups[0].room)
+          makeMeta(allRows, filledGroups[0].room),
+          cellSizes
         );
         downloadBlob(blob, 'Attendance Sheet.xlsx');
       }
@@ -594,6 +630,7 @@ export function AttendanceSheetPage() {
                 subjectCode={subjectCode}
                 supervisorName={supervisorName}
                 showStudentData={Boolean(selectedDataset)}
+                cellSizes={cellSizes}
               />
             )}
           </CardBody>
