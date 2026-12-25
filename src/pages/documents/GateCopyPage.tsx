@@ -314,7 +314,7 @@ export function GateCopyPage() {
               />
               <Select label="Department" value={draft.department || ''} onChange={(e) => updateDraft({ department: e.target.value as GateCopyConfig['department'] })} options={DEPTS} />
               <Select label="Term" value={draft.term || 'WINTER'} onChange={(e) => updateDraft({ term: e.target.value as any })} options={[{ value: 'WINTER', label: 'WINTER' }, { value: 'SUMMER', label: 'SUMMER' }]} />
-              <Select label="Students per bench" value={String(draft.studentsPerBench ?? 1)} onChange={(e) => updateDraft({ studentsPerBench: Number(e.target.value) as 1 | 2 })} options={[{ value: '1', label: '1 student per bench' }, { value: '2', label: '2 students per bench (stack with , &)' }]} />
+              <Select label="Students per bench" value={String(draft.studentsPerBench ?? 1)} onChange={(e) => updateDraft({ studentsPerBench: Number(e.target.value) as 1 | 2 })} options={[{ value: '1', label: '1 student per bench' }, { value: '2', label: '2 students per bench (combined)' }]} />
 
               <div className="relative">
                 <label className="mb-1 block text-sm font-medium text-slate-700">Blocks</label>

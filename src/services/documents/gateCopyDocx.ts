@@ -93,19 +93,32 @@ export function summarizeGateCopyRows(rows: RowContext[], seatsPerBenchByRoom: R
     return unique.join('/');
   };
 
-  const stackRanges = (entries: Array<{ seatRange: string }>) =>
-    entries.map((e, i) => (i < entries.length - 1 ? `${e.seatRange}, &` : e.seatRange)).join('\n');
+  const combinedRange = (entries: Array<{ seatRange: string }>) => {
+    // Format like "25202C0001 to 25202C0034" (single range spanning all entries).
+    const nums: string[] = [];
+    for (const e of entries) {
+      const parts = String(e.seatRange).split(/\s+to\s+/i).map((x) => x.trim()).filter(Boolean);
+      nums.push(...parts);
+    }
+    if (nums.length === 0) return entries.map((e) => e.seatRange).join(', ');
+    let min = nums[0]!;
+    let max = nums[0]!;
+    for (const n of nums) {
+      if (naturalCompare(n, min) < 0) min = n;
+      if (naturalCompare(n, max) > 0) max = n;
+    }
+    return min === max ? min : `${min} to ${max}`;
+  };
 
   return [...byRoom.values()].flatMap((rg) => {
     const seatsPerBench = forceSeatsPerBench ?? seatsPerBenchByRoom[rg.roomId] ?? 1;
     const override = courseYearOverride?.trim();
-    // Explicit combined Course & Year (e.g. IF3K-A/B): one row per room with
-    // stacked roll ranges (`..., &` on the next line), regardless of seat count.
+    // Explicit combined Course & Year (e.g. IF3K-A/B): one row per room.
     if (override) {
       return [{
         room: rg.room,
         className: override,
-        seatRange: stackRanges(rg.entries),
+        seatRange: combinedRange(rg.entries),
         total: String(rg.entries.reduce((sum, e) => sum + e.total, 0)),
       }];
     }
@@ -115,7 +128,7 @@ export function summarizeGateCopyRows(rows: RowContext[], seatsPerBenchByRoom: R
     return [{
       room: rg.room,
       className: combineClassNames(rg.entries.map((e) => e.className)),
-      seatRange: stackRanges(rg.entries),
+      seatRange: combinedRange(rg.entries),
       total: String(rg.entries.reduce((sum, e) => sum + e.total, 0)),
     }];
   });
