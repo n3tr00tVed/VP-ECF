@@ -296,10 +296,13 @@ export function AttendanceSheetPage() {
     .join(', ');
 
   const scope = useMemo(() => arrangement ? buildRows(arrangement) : [], [arrangement]);
-  const classOptions = useMemo(
-    () => [...new Set(scope.map((r) => r.className).filter(Boolean))].sort().map((v) => ({ value: v, label: v })),
-    [scope]
-  );
+  const classOptions = useMemo(() => {
+    const names = new Set<string>(scope.map((r) => r.className).filter(Boolean));
+    if (selectedDataset) {
+      for (const st of selectedDataset.students) if (st.className) names.add(st.className);
+    }
+    return [...names].sort().map((v) => ({ value: v, label: v }));
+  }, [scope, selectedDataset]);
 
   const chosenRooms = useMemo(() => {
     const map = new Map<string, { name: string; id: string; block: string; capacity: number }>();
