@@ -1,16 +1,31 @@
 import PizZip from 'pizzip';
 import type { FieldMeta, RowContext } from './context';
 import { naturalCompare } from './context';
-import { formatDate } from '@/utils/format';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 import { getRoomsByIds } from '@/services/repositories/rooms';
 import { resolveTemplate } from '@/services/repositories/templates';
 
 type Group = { department: string; date: string; time: string; term: string; courseYear?: string; studentsPerBench?: number; rows: RowContext[] };
 
+export const DEPARTMENT_NAMES: Record<string, string> = {
+  IF: 'Information Technology',
+  CO: 'Computer Engineering',
+  TE: 'Electronics & Telecommunication Engineering',
+};
+
+export function departmentFullName(code: string): string {
+  return DEPARTMENT_NAMES[code.toUpperCase()] || code;
+}
+
+function formatSlashDate(iso: string): string {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return iso || '';
+  const [y, m, d] = iso.split('-');
+  return `${d}/${m}/${y}`;
+}
+
 function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
   const map = new Map<string, Group>();
-  const date = formatDate(meta.exam.date);
+  const date = formatSlashDate(meta.exam.date);
   const session = String(meta.exam.session || '');
   const time = session === 'morning'
     ? '09:30 AM TO 12:30 PM'
@@ -24,7 +39,7 @@ function groupRows(rows: RowContext[], meta: FieldMeta): Group[] {
     const studentsPerBench = (meta as any).studentsPerBench as number | undefined;
     const key = `${dept}__${date}__${time}__${term}__${courseYear || ''}__${studentsPerBench || ''}`;
     let g = map.get(key);
-    if (!g) { g = { department: dept, date, time, term, courseYear, studentsPerBench, rows: [] }; map.set(key, g); }
+    if (!g) { g = { department: departmentFullName(dept), date, time, term, courseYear, studentsPerBench, rows: [] }; map.set(key, g); }
     g.rows.push(row);
   }
   return [...map.values()];

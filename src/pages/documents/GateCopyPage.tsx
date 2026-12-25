@@ -11,7 +11,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { getLatestArrangement } from '@/services/repositories/seating';
 import { buildRows } from '@/services/documents/context';
-import { buildCombinedGateCopyDocx, summarizeGateCopyRows } from '@/services/documents/gateCopyDocx';
+import { buildCombinedGateCopyDocx, summarizeGateCopyRows, departmentFullName } from '@/services/documents/gateCopyDocx';
 import { notify } from '@/stores/useUIStore';
 import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
@@ -20,12 +20,6 @@ import { listGateCopyConfigs, saveGateCopyConfig, deleteGateCopyConfig } from '@
 import { listActiveTemplates } from '@/services/repositories/templates';
 import { listRooms } from '@/services/repositories/rooms';
 import { institutionDisplayName } from '@/utils/institution';
-
-const DEPT_NAMES: Record<string, string> = {
-  IF: 'Information Technology',
-  CO: 'Computer Engineering',
-  TE: 'Electronics & Telecommunication Engineering',
-};
 
 function formatSlashDate(iso: string): string {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return iso || '—';
@@ -91,7 +85,7 @@ function GateCopyFormatPreview({
       ) : (
         sections.map((sec) => (
           <div key={sec.key} className="space-y-2">
-            <p className="text-[13px]">Department: - {DEPT_NAMES[sec.department] || sec.department || 'All Departments'}</p>
+            <p className="text-[13px]">Department: - {sec.department === 'All Departments' ? 'All Departments' : departmentFullName(sec.department)}</p>
             <p className="text-[13px] whitespace-pre">DATE:  {sec.date}                                    TIME: {sec.time}</p>
             <table className="w-full border-collapse text-[12px]">
               <thead>
@@ -254,7 +248,7 @@ export function GateCopyPage() {
     <div>
       <PageHeader
         title="Seating Chart / Gate Copy"
-        description="Save multiple gate copy configs by department and download combined (like Timetable)."
+        description="Build seating arrangement sheets in the uploaded Gate Copy format (institute header, department/date/time, SR.NO. · Block No. · Course & Year · Seat No. · Total, exam-cell footer)."
         actions={
           <div className="flex flex-wrap gap-2">
             <Link to="/templates?type=gate_copy"><Button variant="outline" size="sm">Upload Gate Copy format</Button></Link>
@@ -387,75 +381,9 @@ export function GateCopyPage() {
                   </datalist>
                 </div>
               )}
-            </div>
-
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <div>
-                  <div className="text-sm font-medium text-slate-800">Exam entries (like timetable)</div>
-                  <div className="text-xs text-slate-500">Add date/time/course details for this gate copy.</div>
-                </div>
-                <Button variant="outline" size="sm" onClick={() => updateDraft({ entries: [ ...(draft.entries || []), { id: newId(), date: '', fromTime: '', toTime: '', seatNo: '', total: '' } ] } as any)}><Plus className="h-4 w-4 mr-1" />Add row</Button>
-              </div>
-              <div className="overflow-auto rounded-lg border border-slate-200">
-                <table className="min-w-full text-sm">
-                  <thead className="bg-slate-50">
-                    <tr>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Date</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Time (From / To)</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Seat No</th>
-                      <th className="px-3 py-2 text-left font-medium text-slate-600">Total</th>
-                      <th className="px-3 py-2 w-16"></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(draft.entries && draft.entries.length > 0 ? draft.entries : [{ id: 'empty', date: draft.date, fromTime: draft.fromTime, toTime: draft.toTime, seatNo: '', total: '' }]).map((row:any, idx:number) => (
-                      <tr key={row.id || idx} className="border-t border-slate-100">
-                        <td className="px-2 py-1.5"><input type="date" className="app-input !py-1.5" value={row.date || ''} onChange={(e) => {
-                          const entries = [...(draft.entries || [])];
-                          entries[idx] = { ...(entries[idx] || { id: newId(), courseCode:'', courseName:'', fromTime:'', toTime:'' }), date: e.target.value };
-                          const first = entries[0] || entries[idx];
-                          updateDraft({ entries, date: first?.date || draft.date, fromTime: first?.fromTime || draft.fromTime, toTime: first?.toTime || draft.toTime } as any);
-                        }} /></td>
-                        <td className="px-2 py-1.5">
-                          <div className="flex items-center gap-2">
-                            <input type="time" className="app-input !py-1.5 w-28" value={row.fromTime || ''} onChange={(e) => {
-                              const entries = [...(draft.entries || [])];
-                              entries[idx] = { ...(entries[idx] || { id: newId(), courseCode:'', courseName:'', date:'' , toTime:'' }), fromTime: e.target.value };
-                              const first = entries[0] || entries[idx];
-                              updateDraft({ entries, date: first?.date || draft.date, fromTime: first?.fromTime || draft.fromTime, toTime: first?.toTime || draft.toTime } as any);
-                            }} />
-                            <input type="time" className="app-input !py-1.5 w-28" value={row.toTime || ''} onChange={(e) => {
-                              const entries = [...(draft.entries || [])];
-                              entries[idx] = { ...(entries[idx] || { id: newId(), courseCode:'', courseName:'', date:'', fromTime:'' }), toTime: e.target.value };
-                              const first = entries[0] || entries[idx];
-                              updateDraft({ entries, date: first?.date || draft.date, fromTime: first?.fromTime || draft.fromTime, toTime: first?.toTime || draft.toTime } as any);
-                            }} />
-                          </div>
-                        </td>
-                        <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.seatNo || ''} onChange={(e) => {
-                          const entries = [...(draft.entries || [])];
-                          entries[idx] = { ...(entries[idx] || { id: newId(), date:'', fromTime:'', toTime:'', total:'' }), seatNo: e.target.value };
-                          updateDraft({ entries } as any);
-                        }} placeholder="Seat no" /></td>
-                        <td className="px-2 py-1.5"><input className="app-input !py-1.5" value={row.total || ''} onChange={(e) => {
-                          const entries = [...(draft.entries || [])];
-                          entries[idx] = { ...(entries[idx] || { id: newId(), date:'', fromTime:'', toTime:'', seatNo:'' }), total: e.target.value };
-                          updateDraft({ entries } as any);
-                        }} placeholder="Total" /></td>
-                        <td className="px-2 py-1.5 text-right">
-                          <button type="button" className="rounded p-1.5 text-slate-400 hover:bg-red-50 hover:text-red-600" onClick={() => {
-                            const entries = [...(draft.entries || [])];
-                            entries.splice(idx,1);
-                            const first = entries[0];
-                            updateDraft({ entries, date: first?.date || '', fromTime: first?.fromTime || '', toTime: first?.toTime || '' } as any);
-                          }}><Trash2 className="h-4 w-4" /></button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+              <Input label="Date" type="date" value={draft.date} onChange={(e) => updateDraft({ date: e.target.value })} />
+              <Input label="From" type="time" value={draft.fromTime} onChange={(e) => updateDraft({ fromTime: e.target.value })} />
+              <Input label="To" type="time" value={draft.toTime} onChange={(e) => updateDraft({ toTime: e.target.value })} />
             </div>
 
             <div className="flex flex-wrap gap-2">
