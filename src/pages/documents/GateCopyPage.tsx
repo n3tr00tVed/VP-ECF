@@ -139,7 +139,6 @@ export function GateCopyPage() {
   const [busy, setBusy] = useState(false);
   const [loading, setLoading] = useState(false);
   const [previewRows, setPreviewRows] = useState<any[]>([]);
-  const [previewDept, setPreviewDept] = useState('');
   const [previewRoom, setPreviewRoom] = useState('');
   const [previewClass, setPreviewClass] = useState('');
   const [templates, setTemplates] = useState<any[]>([]);
@@ -150,6 +149,7 @@ export function GateCopyPage() {
   const [roomPickerOpen, setRoomPickerOpen] = useState(false);
   const [blockPickerOpen, setBlockPickerOpen] = useState(false);
   const [previewSections, setPreviewSections] = useState<Array<{ key: string; department: string; date: string; time: string; term: string; rows: any[] }>>([]);
+  const [arrangement, setArrangement] = useState<any>(null);
 
   async function refresh(selectId?: string) {
     setLoading(true);
@@ -177,39 +177,47 @@ export function GateCopyPage() {
 
   useEffect(() => {
     (async () => {
-      if (!exam) { setPreviewRows([]); setArrangementInfo(''); return; }
+      if (!exam) { setArrangement(null); setPreviewRows([]); setArrangementInfo(''); return; }
       try {
-        const arrangement = await getLatestArrangement(exam.id);
-        if (!arrangement) { setPreviewRows([]); setArrangementInfo('No saved seating arrangement for this exam.'); return; }
-        const rows = buildRows(arrangement, {});
+        const arr = await getLatestArrangement(exam.id);
+        setArrangement(arr ?? null);
+        if (!arr) { setPreviewRows([]); setArrangementInfo('No saved seating arrangement for this exam.'); return; }
+        const rows = buildRows(arr, {});
         setPreviewRows(rows);
-        setArrangementInfo(`Using seating arrangement v${arrangement.version} • ${rows.length} seated students`);
-      } catch { setPreviewRows([]); setArrangementInfo('Could not load seating arrangement.'); }
+        setArrangementInfo(`Using seating arrangement v${arr.version} • ${rows.length} seated students`);
+      } catch { setArrangement(null); setPreviewRows([]); setArrangementInfo('Could not load seating arrangement.'); }
     })();
   }, [exam?.id]);
 
   useEffect(() => {
     let active = true;
     void (async () => {
-      const base = previewRows.filter((r: any) => {
-        if (previewDept && !String(r.className || '').toUpperCase().startsWith(previewDept)) return false;
-        if (previewRoom && r.room !== previewRoom && r.roomId !== previewRoom) return false;
-        if (previewClass && r.className !== previewClass) return false;
-        return true;
-      });
-      const configs = items.length > 0 ? items : [draft];
+      const base = buildRows(arrangement ?? undefined, {});
+      if (active) {
+        setPreviewRows(base);
+        setArrangementInfo(
+          arrangement
+            ? `Exam: ${exam?.name || '-'} · Saved rows: ${(arrangement?.rows || []).length} · Built rows: ${base.length}`
+            : (exam ? 'No saved seating arrangement for this exam.' : '')
+        );
+      }
+
+      // Preview always follows the current draft and the selected options.
+      const cfg = draft;
+      let rows = await resolveGateCopyRows(cfg, base, allRooms);
+      if (previewRoom) rows = rows.filter((r: any) => String(r.room).toUpperCase() === previewRoom.toUpperCase() || String(r.roomId).toUpperCase() === previewRoom.toUpperCase());
+      if (previewClass) rows = rows.filter((r: any) => String(r.className).toUpperCase() === previewClass.toUpperCase());
+
       const sections: Array<{ key: string; department: string; date: string; time: string; term: string; rows: any[] }> = [];
-      for (let idx = 0; idx < configs.length; idx++) {
-        const cfg = configs[idx]!;
-        let rows = await resolveGateCopyRows(cfg, base, allRooms);
-        if (previewClass) rows = rows.filter((r:any) => String(r.className).toUpperCase() === previewClass.toUpperCase());
-        if (rows.length === 0) continue;
+      if (rows.length > 0) {
         for (const dataRow of dataRowsFor(cfg)) {
           const summary = summarizeGateCopyRows(rows as any, {}, dataRow.courseYear || cfg.courseYear, Number(cfg.studentsPerBench ?? 1) as any);
-          const time = dataRow.fromTime && dataRow.toTime ? `${fmtTime(dataRow.fromTime)} TO ${fmtTime(dataRow.toTime)}` : (dataRow.fromTime ? fmtTime(dataRow.fromTime) : '');
+          const time = dataRow.fromTime && dataRow.toTime
+            ? `${fmtTime(dataRow.fromTime)} TO ${fmtTime(dataRow.toTime)}`
+            : (dataRow.fromTime ? fmtTime(dataRow.fromTime) : (dataRow.toTime ? fmtTime(dataRow.toTime) : ''));
           sections.push({
-            key: dataRow.id || `${cfg.id || `draft-${idx}`}-${dataRow.date}-${dataRow.courseYear}`,
-            department: cfg.department || previewDept || 'All Departments',
+            key: dataRow.id || `${cfg.id || 'draft'}-${dataRow.date}-${dataRow.courseYear}`,
+            department: cfg.department || 'All Departments',
             date: formatSlashDate(dataRow.date || cfg.date || exam?.date || ''),
             time: time || (exam?.startTime && exam?.endTime ? `${fmtTime(exam.startTime)} TO ${fmtTime(exam.endTime)}` : ''),
             term: cfg.term || 'WINTER',
@@ -220,7 +228,7 @@ export function GateCopyPage() {
       if (active) setPreviewSections(sections);
     })();
     return () => { active = false; };
-  }, [previewRows, previewDept, previewRoom, previewClass, items, draft, allRooms, exam?.date]);
+  }, [arrangement, draft, allRooms, previewRoom, previewClass, exam?.name, exam?.date, exam?.startTime, exam?.endTime]);
 
   const classOptions = Array.from(new Set([
     ...previewRows.map((r: any) => r.className).filter(Boolean),
@@ -515,14 +523,13 @@ export function GateCopyPage() {
       </div>
 
       <Card className="mt-6">
-        <CardHeader title="Seating Arrangement Preview (Gate Copy format)" description="Live preview in the exact uploaded format: institute header, department/date/time, SR.NO. · Block No. · Course & Year · Seat No. · Total, and exam-cell footer." />
+        <CardHeader title="Seating Arrangement Preview (Gate Copy format)" description="Preview updates automatically from the selected options above (department, blocks, rooms, students per bench, and data rows)." />
         <CardBody className="space-y-3">
-          <div className="grid gap-3 sm:grid-cols-3">
-            <Select label="Department" value={previewDept} onChange={(e) => setPreviewDept(e.target.value)} options={[{value:'',label:'All departments'},{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'TE',label:'TE'}]} />
-            <Select label="Room" value={previewRoom} onChange={(e) => setPreviewRoom(e.target.value)} options={[{value:'',label:'All rooms'}, ...Array.from(new Set(previewRows.map((r:any)=>r.room).filter(Boolean))).sort().map((v:any)=>({value:v,label:v}))]} />
-            <Select label="Class" value={previewClass} onChange={(e) => setPreviewClass(e.target.value)} options={[{value:'',label:'All classes'}, ...classOptions.map((v)=>({value:String(v),label:String(v)}))]} />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Select label="Filter room (preview only)" value={previewRoom} onChange={(e) => setPreviewRoom(e.target.value)} options={[{value:'',label:'All rooms'}, ...Array.from(new Set([...previewRows.map((r:any)=>r.room).filter(Boolean), ...allRooms.map((rm:any)=>rm.roomNumber||rm.name).filter(Boolean)])).sort((a:any,b:any)=>String(a).localeCompare(String(b), undefined, {numeric:true})).map((v:any)=>({value:String(v),label:String(v)}))]} />
+            <Select label="Filter class (preview only)" value={previewClass} onChange={(e) => setPreviewClass(e.target.value)} options={[{value:'',label:'All classes'}, ...classOptions.map((v)=>({value:String(v),label:String(v)}))]} />
           </div>
-          {previewRows.length === 0 && <EmptyState title="No seating arrangement found" description="Generate/save seating arrangement for this exam first." />}
+          {previewSections.length === 0 && <EmptyState title="No preview rows" description="Select a student database or save a seating arrangement for this exam, then check department/block/room filters." />}
           <GateCopyFormatPreview
             sections={previewSections}
             instituteName={institutionDisplayName(settings?.institutionName || 'Vidyalankar Polytechnic')}
