@@ -20,6 +20,7 @@ import { listGateCopyConfigs, saveGateCopyConfig, deleteGateCopyConfig } from '@
 import { listActiveTemplates } from '@/services/repositories/templates';
 import { listRooms } from '@/services/repositories/rooms';
 import { resolveGateCopyRows } from '@/services/documents/gateCopyRows';
+import { listDatasetOptions, type DatasetOption } from '@/services/documents/studentDatasetRows';
 import { institutionDisplayName } from '@/utils/institution';
 
 function formatSlashDate(iso: string): string {
@@ -135,6 +136,7 @@ export function GateCopyPage() {
   const [templates, setTemplates] = useState<any[]>([]);
   const [templateId, setTemplateId] = useState('');
   const [studentDatasets, setStudentDatasets] = useState<any[]>([]);
+  const [datasetOptions, setDatasetOptions] = useState<DatasetOption[]>([]);
   const [arrangementInfo, setArrangementInfo] = useState<string>('');
   const [allRooms, setAllRooms] = useState<Room[]>([]);
   const [roomPickerOpen, setRoomPickerOpen] = useState(false);
@@ -161,6 +163,7 @@ export function GateCopyPage() {
       setTemplates(all);
       setAllRooms(rooms as Room[]);
       setStudentDatasets((ds as any[]).filter(Boolean));
+      setDatasetOptions(await listDatasetOptions());
       if (!templateId && all.length>0) { const def = all.find((t:any)=>t.isDefault) || all[0]; setTemplateId(def.id); }
     } catch {}
   })(); }, []);
@@ -191,7 +194,8 @@ export function GateCopyPage() {
       const sections: Array<{ key: string; department: string; date: string; time: string; term: string; rows: any[] }> = [];
       for (let idx = 0; idx < configs.length; idx++) {
         const cfg = configs[idx]!;
-        const rows = await resolveGateCopyRows(cfg, base, allRooms);
+        let rows = await resolveGateCopyRows(cfg, base, allRooms);
+        if (previewClass) rows = rows.filter((r:any) => String(r.className).toUpperCase() === previewClass.toUpperCase());
         if (rows.length === 0) continue;
         const summary = summarizeGateCopyRows(rows as any, {}, cfg.courseYear, Number(cfg.studentsPerBench ?? 1) as any);
         const time = cfg.fromTime && cfg.toTime ? `${fmtTime(cfg.fromTime)} TO ${fmtTime(cfg.toTime)}` : (cfg.fromTime ? fmtTime(cfg.fromTime) : '');
@@ -208,6 +212,11 @@ export function GateCopyPage() {
     })();
     return () => { active = false; };
   }, [previewRows, previewDept, previewRoom, previewClass, items, draft, allRooms, exam?.date]);
+
+  const classOptions = Array.from(new Set([
+    ...previewRows.map((r: any) => r.className).filter(Boolean),
+    ...datasetOptions.flatMap((d) => d.students.map((s) => s.className)).filter(Boolean),
+  ])).sort();
 
   function updateDraft(patch: Partial<GateCopyConfig>) { setDraft((prev) => ({ ...prev, ...patch })); }
 
@@ -433,7 +442,7 @@ export function GateCopyPage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <Select label="Department" value={previewDept} onChange={(e) => setPreviewDept(e.target.value)} options={[{value:'',label:'All departments'},{value:'IF',label:'IF'},{value:'CO',label:'CO'},{value:'TE',label:'TE'}]} />
             <Select label="Room" value={previewRoom} onChange={(e) => setPreviewRoom(e.target.value)} options={[{value:'',label:'All rooms'}, ...Array.from(new Set(previewRows.map((r:any)=>r.room).filter(Boolean))).sort().map((v:any)=>({value:v,label:v}))]} />
-            <Select label="Class" value={previewClass} onChange={(e) => setPreviewClass(e.target.value)} options={[{value:'',label:'All classes'}, ...Array.from(new Set(previewRows.map((r:any)=>r.className).filter(Boolean))).sort().map((v:any)=>({value:v,label:v}))]} />
+            <Select label="Class" value={previewClass} onChange={(e) => setPreviewClass(e.target.value)} options={[{value:'',label:'All classes'}, ...classOptions.map((v)=>({value:String(v),label:String(v)}))]} />
           </div>
           {previewRows.length === 0 && <EmptyState title="No seating arrangement found" description="Generate/save seating arrangement for this exam first." />}
           <GateCopyFormatPreview
