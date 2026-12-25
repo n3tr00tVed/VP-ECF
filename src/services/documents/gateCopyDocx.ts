@@ -82,15 +82,29 @@ export function summarizeGateCopyRows(rows: RowContext[], seatsPerBenchByRoom: R
     return names.join('/');
   };
 
+  const stackRanges = (entries: Array<{ seatRange: string }>) =>
+    entries.map((e, i) => (i < entries.length - 1 ? `${e.seatRange}, &` : e.seatRange)).join('\n');
+
   return [...byRoom.values()].flatMap((rg) => {
     const seatsPerBench = forceSeatsPerBench ?? seatsPerBenchByRoom[rg.roomId] ?? 1;
+    const override = courseYearOverride?.trim();
+    // Explicit combined Course & Year (e.g. IF3K-A/B): one row per room with
+    // stacked roll ranges (`..., &` on the next line), regardless of seat count.
+    if (override) {
+      return [{
+        room: rg.room,
+        className: override,
+        seatRange: stackRanges(rg.entries),
+        total: String(rg.entries.reduce((sum, e) => sum + e.total, 0)),
+      }];
+    }
     if (rg.entries.length === 1 || seatsPerBench <= 1) {
       return rg.entries.map((e) => ({ room: rg.room, className: e.className, seatRange: e.seatRange, total: String(e.total) }));
     }
     return [{
       room: rg.room,
-      className: courseYearOverride?.trim() || combineClassNames(rg.entries.map((e) => e.className)),
-      seatRange: rg.entries.map((e, i) => i < rg.entries.length - 1 ? `${e.seatRange}, &` : e.seatRange).join('\n'),
+      className: combineClassNames(rg.entries.map((e) => e.className)),
+      seatRange: stackRanges(rg.entries),
       total: String(rg.entries.reduce((sum, e) => sum + e.total, 0)),
     }];
   });
