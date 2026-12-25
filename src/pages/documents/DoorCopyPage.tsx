@@ -22,7 +22,7 @@ import { replaceAcademicYearInXlsxBlob } from '@/services/documents/workbookYear
 import { generateDocument } from '@/services/documents/engine';
 import { listRooms } from '@/services/repositories/rooms';
 import { getLatestArrangement } from '@/services/repositories/seating';
-import { listTemplates } from '@/services/repositories/templates';
+import { listActiveTemplates } from '@/services/repositories/templates';
 import type { DocumentTemplate } from '@/types';
 
 /**
@@ -152,7 +152,7 @@ export function DoorCopyPage() {
     () => (exam?.id ? getLatestArrangement(exam.id) : Promise.resolve(undefined)),
     [exam?.id]
   );
-  const templateState = useAsync(() => listTemplates('door_copy'), []);
+  const templateState = useAsync(() => listActiveTemplates('door_copy'), []);
   const roomsState = useAsync(() => listRooms(), []);
   const templates = useMemo(() => templateState.data ?? [], [templateState.data]);
   const allRooms = useMemo(() => roomsState.data ?? [], [roomsState.data]);

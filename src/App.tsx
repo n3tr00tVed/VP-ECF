@@ -6,6 +6,7 @@ import { useAuthStore } from '@/stores/useAuthStore';
 import { useExamStore } from '@/stores/useExamStore';
 import { ErrorBoundary } from '@/components/ui/ErrorBoundary';
 import { applyBrandColorFromLogo, resetBrandColor } from '@/utils/brandColor';
+import { deduplicateTemplates } from '@/services/repositories/templates';
 
 export function App() {
   const loadSettings = useSettingsStore(state => state.load);
@@ -21,6 +22,7 @@ export function App() {
   useEffect(() => {
     void loadSettings();
     void bootstrap();
+    void deduplicateTemplates();
     // Best-effort durability: ask the browser not to evict the workspace under
     // storage pressure. Ignored where the API or permission is unavailable.
     void navigator.storage?.persist?.().catch(() => undefined);

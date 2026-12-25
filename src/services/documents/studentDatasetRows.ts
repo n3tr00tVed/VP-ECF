@@ -3,7 +3,7 @@
 import ExcelJS from 'exceljs';
 import type { RowContext } from './context';
 import { listDatasets, listStudents } from '@/services/repositories/students';
-import { listTemplates } from '@/services/repositories/templates';
+import { listActiveTemplates } from '@/services/repositories/templates';
 import type { StudentDataset, DocumentTemplate } from '@/types';
 
 export interface DatasetOption {
@@ -106,7 +106,7 @@ export async function listDatasetOptions(): Promise<DatasetOption[]> {
   } catch { /* ignore */ }
 
   try {
-    const templates = await listTemplates('student_dataset');
+    const templates = await listActiveTemplates('student_dataset');
     const active = templates
       .filter((t) => t.isActive !== false)
       .sort((a, b) => (b.version ?? 1) - (a.version ?? 1) || (b.updatedAt ?? '').localeCompare(a.updatedAt ?? ''));

@@ -90,7 +90,7 @@ function base64ToArrayBuffer(base64: string): ArrayBuffer {
 
 async function loadTemplate(templateId?: string): Promise<ArrayBuffer> {
   if (templateId) {
-    const all = [...await (await import('@/services/repositories/templates')).listTemplates('gate_copy' as any), ...await (await import('@/services/repositories/templates')).listTemplates('seating_chart' as any)];
+    const all = [...await (await import('@/services/repositories/templates')).listActiveTemplates('gate_copy' as any), ...await (await import('@/services/repositories/templates')).listActiveTemplates('seating_chart' as any)];
     const t = all.find((x:any) => x.id === templateId);
     if (t && !t.isProvisional && t.sourceFormat === 'docx' && t.sourceFileData) {
       return base64ToArrayBuffer(t.sourceFileData);

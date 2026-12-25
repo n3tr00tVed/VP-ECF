@@ -23,7 +23,7 @@ import { DocumentPreview } from '@/components/documents/DocumentPreview';
 import { useAsync } from '@/hooks/useAsync';
 import { deleteDocument, listDocuments } from '@/services/repositories/documents';
 import { getLatestArrangement } from '@/services/repositories/seating';
-import { listTemplates } from '@/services/repositories/templates';
+import { listActiveTemplates } from '@/services/repositories/templates';
 import {
   downloadDocument,
   downloadDocumentAs,
@@ -99,7 +99,7 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
     () => (examId ? getLatestArrangement(examId) : Promise.resolve(undefined)),
     [examId]
   );
-  const templateState = useAsync(() => listTemplates(type), [type]);
+  const templateState = useAsync(() => listActiveTemplates(type), [type]);
   const historyState = useAsync(
     () =>
       examId

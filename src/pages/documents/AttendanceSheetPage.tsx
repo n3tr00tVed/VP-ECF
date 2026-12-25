@@ -26,7 +26,7 @@ import { FIXED_MAX_BENCHES, FIXED_ROOM_PRESETS } from '@/services/rooms/presets'
 import { getLatestArrangement } from '@/services/repositories/seating';
 import { listRooms } from '@/services/repositories/rooms';
 import { listSupervisionDatasets } from '@/services/repositories/supervision';
-import { listTemplates } from '@/services/repositories/templates';
+import { listActiveTemplates } from '@/services/repositories/templates';
 
 /**
  * Attendance Sheet (MSBTE Form 17 — "Format for Attendance Report").
@@ -239,7 +239,7 @@ export function AttendanceSheetPage() {
     () => (exam?.id ? getLatestArrangement(exam.id) : Promise.resolve(undefined)),
     [exam?.id]
   );
-  const templateState = useAsync(() => listTemplates('attendance_sheet'), []);
+  const templateState = useAsync(() => listActiveTemplates('attendance_sheet'), []);
   const roomsState = useAsync(() => listRooms(), []);
   const datasetState = useAsync(() => listDatasetOptions(), []);
   const facultyState = useAsync(() => listSupervisionDatasets(), []);

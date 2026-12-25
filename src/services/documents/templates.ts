@@ -20,7 +20,7 @@ import type {
   TemplateFieldKey,
   TemplateMapping,
 } from '@/types';
-import { createTemplate } from '@/services/repositories/templates';
+import { createTemplate, listTemplates, updateTemplate } from '@/services/repositories/templates';
 import { arrayBufferToBase64 } from '@/utils/download';
 import {
   FILE_POLICIES,
@@ -275,6 +275,16 @@ export async function uploadTemplate(input: UploadTemplateInput): Promise<Docume
   const inspection = await inspectTemplateFile(input.file);
   const name = input.name.trim() || safeBaseName(input.file.name);
 
+  const allOfType = await listTemplates(input.type);
+  const existing = allOfType.filter(
+    (t) => t.isActive !== false && !t.isProvisional && t.name.trim().toLowerCase() === name.toLowerCase()
+  );
+  // Exact same file already uploaded — reuse it instead of creating a duplicate.
+  const identical = existing.find((t) => t.sourceFileData === inspection.sourceFileData);
+  if (identical) return identical;
+  const maxVersion = Math.max(0, ...allOfType.map((t) => t.version ?? 1));
+  // Same name with a different file: retire older active versions.
+  for (const old of existing) await updateTemplate(old.id, { isActive: false, isDefault: false });
   return createTemplate({
     name,
     type: input.type,
@@ -287,5 +297,6 @@ export async function uploadTemplate(input: UploadTemplateInput): Promise<Docume
     isDefault: false,
     isActive: true,
     isProvisional: false,
+    version: maxVersion + 1,
   });
 }

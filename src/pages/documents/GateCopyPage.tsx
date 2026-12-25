@@ -17,7 +17,7 @@ import { toErrorMessage } from '@/utils/errors';
 import { newId } from '@/utils/id';
 import type { GateCopyConfig } from '@/types';
 import { listGateCopyConfigs, saveGateCopyConfig, deleteGateCopyConfig } from '@/services/repositories/gateCopies';
-import { listTemplates } from '@/services/repositories/templates';
+import { listActiveTemplates } from '@/services/repositories/templates';
 import { listRooms } from '@/services/repositories/rooms';
 import { institutionDisplayName } from '@/utils/institution';
 
@@ -162,7 +162,7 @@ export function GateCopyPage() {
   useEffect(() => { void refresh(); }, []);
   useEffect(() => { (async () => {
     try {
-      const [a,b,rooms,ds] = await Promise.all([listTemplates('gate_copy' as any), listTemplates('seating_chart' as any), listRooms(), listTemplates('student_dataset' as any)]);
+      const [a,b,rooms,ds] = await Promise.all([listActiveTemplates('gate_copy' as any), listActiveTemplates('seating_chart' as any), listRooms(), listActiveTemplates('student_dataset' as any)]);
       const all = [...a, ...b].filter((t:any)=>t && !t.isProvisional);
       setTemplates(all);
       setAllRooms(rooms as any[]);
