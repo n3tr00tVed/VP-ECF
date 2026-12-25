@@ -24,6 +24,7 @@ import { buildDatasetRows, listDatasetOptions, type DatasetOption } from '@/serv
 import { FIXED_MAX_BENCHES, FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
 import { getLatestArrangement } from '@/services/repositories/seating';
 import { listRooms } from '@/services/repositories/rooms';
+import { listSupervisionDatasets } from '@/services/repositories/supervision';
 import { listTemplates } from '@/services/repositories/templates';
 
 /**
@@ -213,6 +214,7 @@ export function AttendanceSheetPage() {
   const templateState = useAsync(() => listTemplates('attendance_sheet'), []);
   const roomsState = useAsync(() => listRooms(), []);
   const datasetState = useAsync(() => listDatasetOptions(), []);
+  const facultyState = useAsync(() => listSupervisionDatasets(), []);
   const templates = useMemo(() => templateState.data ?? [], [templateState.data]);
   const savedRooms = useMemo(() => roomsState.data ?? [], [roomsState.data]);
   const datasetOptions: DatasetOption[] = useMemo(() => datasetState.data ?? [], [datasetState.data]);
@@ -244,7 +246,7 @@ export function AttendanceSheetPage() {
   const [templateId, setTemplateId] = useState('');
   const [subjectName, setSubjectName] = useState('');
   const [subjectCode, setSubjectCode] = useState('');
-  const [supervisorName, setSupervisorName] = useState('');
+  const [supervisorsSelected, setSupervisorsSelected] = useState<string[]>([]);
   const [examination, setExamination] = useState('');
   const [examDate, setExamDate] = useState('');
   const [examTime, setExamTime] = useState('');
@@ -277,6 +279,21 @@ export function AttendanceSheetPage() {
     selectedTemplate?.sourceFileData && selectedTemplate.mapping && Object.keys(selectedTemplate.mapping.fields ?? {}).length > 0
   );
   const selectedDataset = useMemo(() => datasetOptions.find((d) => d.key === datasetKey), [datasetOptions, datasetKey]);
+
+  const faculties = useMemo(() => {
+    const map = new Map<string, string>();
+    for (const ds of facultyState.data ?? []) {
+      for (const group of ds.departments ?? []) {
+        for (const f of group.faculties ?? []) {
+          map.set(f.id, `${f.name}${f.department ? ` (${f.department})` : ''}`);
+        }
+      }
+    }
+    return [...map.entries()].sort((a, b) => a[1].localeCompare(b[1])).map(([value, label]) => ({ value, label }));
+  }, [facultyState.data]);
+  const supervisorName = supervisorsSelected
+    .map((id) => faculties.find((f) => f.value === id)?.label ?? id)
+    .join(', ');
 
   const scope = useMemo(() => arrangement ? buildRows(arrangement) : [], [arrangement]);
   const classOptions = useMemo(
@@ -513,7 +530,35 @@ export function AttendanceSheetPage() {
               <Input label="Time" type="time" value={examTime} onChange={(e) => setExamTime(e.target.value)} />
               <Input label="Name of Subject" value={subjectName} onChange={(e) => setSubjectName(e.target.value)} placeholder="Optional" />
               <Input label="Subject Code No." value={subjectCode} onChange={(e) => setSubjectCode(e.target.value)} placeholder="Optional" />
-              <Input label="Name of Supervisor" value={supervisorName} onChange={(e) => setSupervisorName(e.target.value)} placeholder="Optional" />
+              <div>
+                <label className="mb-1 block text-sm font-medium text-slate-700">Name of Supervisor (uploaded faculties)</label>
+                <div className="max-h-40 overflow-auto rounded-md border border-slate-300 bg-white p-2 space-y-1">
+                  <label className="flex items-center gap-2 text-sm text-slate-700">
+                    <input
+                      type="checkbox"
+                      checked={faculties.length > 0 && supervisorsSelected.length === faculties.length}
+                      onChange={() => setSupervisorsSelected(supervisorsSelected.length === faculties.length ? [] : faculties.map((f) => f.value))}
+                    />
+                    <span>All faculties</span>
+                  </label>
+                  {faculties.map((f) => {
+                    const checked = supervisorsSelected.includes(f.value);
+                    return (
+                      <label key={f.value} className="flex items-center gap-2 text-sm text-slate-700">
+                        <input type="checkbox" checked={checked} onChange={(e) => {
+                          setSupervisorsSelected((cur) => {
+                            const set = new Set(cur);
+                            if (e.target.checked) set.add(f.value); else set.delete(f.value);
+                            return Array.from(set);
+                          });
+                        }} />
+                        <span>{f.label}</span>
+                      </label>
+                    );
+                  })}
+                  {faculties.length === 0 && <div className="text-xs text-slate-500">No faculties uploaded in Supervision</div>}
+                </div>
+              </div>
             </div>
           </CardBody>
         </Card>
