@@ -73,15 +73,24 @@ export function summarizeGateCopyRows(rows: RowContext[], seatsPerBenchByRoom: R
   }
 
   const combineClassNames = (names: string[]) => {
-    if (names.length <= 1) return names[0] || '';
-    // IF3K-A + IF3K-B => IF3K-A/B
-    const parts = names.map((n) => n.match(/^(.*?)([A-Z])$/i));
-    if (parts.every(Boolean)) {
-      const bases = parts.map((m) => m![1]);
-      const suffixes = parts.map((m) => m![2].toUpperCase());
-      if (new Set(bases).size === 1) return `${bases[0]}${suffixes.join('/')}`;
+    const unique = Array.from(new Set(names.filter(Boolean)));
+    if (unique.length <= 1) return unique[0] || '';
+    // Generic combine: share common prefix => prefix + suffixes joined by '/'
+    // e.g. IF3K-A + IF3K-B => IF3K-A/B, CO5I-A + CO5I-B => CO5I-A/B,
+    // any other names => joined with '/'.
+    let prefix = unique[0]!;
+    for (let i = 1; i < unique.length; i++) {
+      const n = unique[i]!;
+      let k = 0;
+      while (k < prefix.length && k < n.length && prefix[k] === n[k]) k++;
+      prefix = prefix.slice(0, k);
     }
-    return names.join('/');
+    // Trim prefix back to a natural separator (-, space, _) so we don't cut mid-token.
+    const cut = Math.max(prefix.lastIndexOf('-'), prefix.lastIndexOf(' '), prefix.lastIndexOf('_'));
+    const safePrefix = cut >= 0 ? prefix.slice(0, cut + 1) : prefix;
+    const suffixes = unique.map((n) => n.slice(safePrefix.length)).filter(Boolean);
+    if (safePrefix && suffixes.length === unique.length) return `${safePrefix}${suffixes.join('/')}`;
+    return unique.join('/');
   };
 
   const stackRanges = (entries: Array<{ seatRange: string }>) =>

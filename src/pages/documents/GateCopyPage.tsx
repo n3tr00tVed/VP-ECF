@@ -443,7 +443,7 @@ export function GateCopyPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <div className="text-sm font-medium text-slate-800">Gate Copy Data Rows</div>
-                  <div className="text-xs text-slate-500">Each row becomes a section in the generated seating arrangement. Set Course &amp; Year (e.g. IF3K-A/B) to stack roll ranges with &ldquo;,&amp;&rdquo;.</div>
+                  <div className="text-xs text-slate-500">Each row becomes a section in the generated seating arrangement. Set Course &amp; Year to any class or combination (e.g. IF3K-A/B, CO5I-A/CO5I-B) to stack roll ranges with &ldquo;,&amp;&rdquo;.</div>
                 </div>
                 <Button variant="outline" size="sm" onClick={() => updateDraft({ dataRows: [...dataRowsFor(draft), newDataRow()] })}><Plus className="h-4 w-4 mr-1" />Add row</Button>
               </div>
@@ -520,22 +520,37 @@ export function GateCopyPage() {
                   </tbody>
                 </table>
                 <datalist id="gatecopy-row-course-year">
-                  {Array.from(new Set([
-                    ...previewRows.map((r:any) => r.className).filter(Boolean),
-                    ...datasetOptions.flatMap((d) => d.students.map((s) => s.className)).filter(Boolean),
-                  ])).sort().map((v:any) => <option key={String(v)} value={String(v)} />)}
                   {(() => {
                     const names = Array.from(new Set([
                       ...previewRows.map((r:any) => r.className).filter(Boolean),
                       ...datasetOptions.flatMap((d) => d.students.map((s) => s.className)).filter(Boolean),
-                    ])).sort();
-                    const out: string[] = [];
-                    for (let i = 0; i < names.length; i++) for (let j = i + 1; j < names.length; j++) {
-                      const a = String(names[i]); const b = String(names[j]);
-                      const ma = a.match(/^(.*?)([A-Z])$/i); const mb = b.match(/^(.*?)([A-Z])$/i);
-                      if (ma && mb && ma[1] === mb[1]) out.push(`${ma[1]}${ma[2].toUpperCase()}/${mb[2].toUpperCase()}`);
+                    ].map(String))).sort();
+                    const combine = (arr: string[]) => {
+                      if (arr.length <= 1) return arr[0] || '';
+                      let prefix = arr[0]!;
+                      for (let i = 1; i < arr.length; i++) {
+                        const n = arr[i]!;
+                        let k = 0; while (k < prefix.length && k < n.length && prefix[k] === n[k]) k++;
+                        prefix = prefix.slice(0, k);
+                      }
+                      const cut = Math.max(prefix.lastIndexOf('-'), prefix.lastIndexOf(' '), prefix.lastIndexOf('_'));
+                      const safe = cut >= 0 ? prefix.slice(0, cut + 1) : prefix;
+                      const suffixes = arr.map((n) => n.slice(safe.length)).filter(Boolean);
+                      return safe && suffixes.length === arr.length ? `${safe}${suffixes.join('/')}` : arr.join('/');
+                    };
+                    const out = new Set<string>(names);
+                    // suggest combined form for all names, and for groups sharing a prefix
+                    if (names.length > 1) out.add(combine(names));
+                    const groups = new Map<string, string[]>();
+                    for (const n of names) {
+                      const key = (n.match(/^([A-Za-z]+\d+[A-Za-z]*)/)?.[1] || n.slice(0, 3)).toUpperCase();
+                      const arr = groups.get(key) || []; arr.push(n); groups.set(key, arr);
                     }
-                    return Array.from(new Set(out)).map((v) => <option key={v} value={v} />);
+                    for (const g of groups.values()) {
+                      if (g.length > 1) out.add(combine(g));
+                      for (let i = 0; i < g.length; i++) for (let j = i + 1; j < g.length; j++) out.add(combine([g[i]!, g[j]!]));
+                    }
+                    return Array.from(out).sort().map((v) => <option key={v} value={v} />);
                   })()}
                 </datalist>
               </div>
