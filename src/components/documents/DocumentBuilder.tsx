@@ -35,6 +35,7 @@ import {
   type ProvisionalFormat,
 } from '@/services/documents/engine';
 import { buildRows, collectScope, naturalCompare } from '@/services/documents/context';
+import { listAllDatasetClassNames } from '@/services/documents/studentDatasetRows';
 import { DOCUMENT_FORMAT_LABELS, DOCUMENT_TYPE_LABELS } from '@/services/documents/fieldMap';
 import { renderProvisionalHtml } from '@/services/documents/provisionalHtml';
 import { notify } from '@/stores/useUIStore';
@@ -100,6 +101,7 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
     [examId]
   );
   const templateState = useAsync(() => listActiveTemplates(type), [type]);
+  const datasetClassesState = useAsync(() => listAllDatasetClassNames(), []);
   const historyState = useAsync(
     () =>
       examId
@@ -191,9 +193,11 @@ export function DocumentBuilder({ type, config }: { type: DocumentType; config?:
     [scope, block]
   );
 
-  const classOptions = useMemo(
-    () => (scope?.classes ?? []).map((value) => ({ value, label: value })),
-    [scope]
+  const classOptions = useMemo(() =>
+    [...new Set([...(scope?.classes ?? []), ...(datasetClassesState.data ?? [])])]
+      .sort()
+      .map((value) => ({ value, label: value })),
+    [scope, datasetClassesState.data]
   );
 
   const templateOptions = useMemo(

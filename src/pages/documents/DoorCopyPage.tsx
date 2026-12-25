@@ -21,6 +21,8 @@ import { fillXlsxTemplate } from '@/services/documents/xlsx';
 import { replaceAcademicYearInXlsxBlob } from '@/services/documents/workbookYear';
 import { generateDocument } from '@/services/documents/engine';
 import { listRooms } from '@/services/repositories/rooms';
+import { buildDatasetRows, listDatasetOptions, listAllDatasetClassNames, type DatasetOption } from '@/services/documents/studentDatasetRows';
+import { FIXED_MAX_BENCHES, FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
 import { getLatestArrangement } from '@/services/repositories/seating';
 import { listActiveTemplates } from '@/services/repositories/templates';
 import type { DocumentTemplate } from '@/types';
@@ -154,11 +156,14 @@ export function DoorCopyPage() {
   );
   const templateState = useAsync(() => listActiveTemplates('door_copy'), []);
   const roomsState = useAsync(() => listRooms(), []);
+  const datasetState = useAsync(() => listDatasetOptions(), []);
+  const allDatasetClassesState = useAsync(() => listAllDatasetClassNames(), []);
   const templates = useMemo(() => templateState.data ?? [], [templateState.data]);
   const allRooms = useMemo(() => roomsState.data ?? [], [roomsState.data]);
   const arrangement = arrangementState.data;
 
   const [roomsSelected, setRoomsSelected] = useState<string[]>([]);
+  const [datasetKey, setDatasetKey] = useState('');
   const [className, setClassName] = useState('');
   const [templateId, setTemplateId] = useState('');
   const [examName, setExamName] = useState('');
@@ -189,10 +194,16 @@ export function DoorCopyPage() {
   const hasMappedUpload = Boolean(selectedTemplate?.sourceFileData && selectedTemplate.mapping && Object.keys(selectedTemplate.mapping.fields ?? {}).length > 0);
 
   const scope = useMemo(() => arrangement ? buildRows(arrangement) : [], [arrangement]);
-  const classOptions = useMemo(
-    () => [...new Set(scope.map((r) => r.className).filter(Boolean))].sort().map((v) => ({ value: v, label: v })),
-    [scope]
-  );
+  const datasetOptions: DatasetOption[] = useMemo(() => datasetState.data ?? [], [datasetState.data]);
+  const selectedDataset = useMemo(() => datasetOptions.find((d) => d.key === datasetKey), [datasetOptions, datasetKey]);
+  const classOptions = useMemo(() => {
+    const names = new Set<string>([
+      ...scope.map((r) => r.className).filter(Boolean),
+      ...(allDatasetClassesState.data ?? []),
+    ]);
+    if (selectedDataset) for (const st of selectedDataset.students) if (st.className) names.add(st.className);
+    return [...names].sort().map((v) => ({ value: v, label: v }));
+  }, [scope, selectedDataset, allDatasetClassesState.data]);
   const roomOptions = useMemo(() => {
     const set = new Map<string, string>();
     for (const rm of allRooms as any[]) {
@@ -202,13 +213,35 @@ export function DoorCopyPage() {
     return [...set.entries()].sort((a, b) => a[1].localeCompare(b[1], undefined, { numeric: true })).map(([value, label]) => ({ value, label }));
   }, [allRooms]);
 
+  const roomList = useMemo(() => {
+    const map = new Map<string, { name: string; id: string; block: string; capacity: number }>();
+    for (const rm of allRooms as any[]) {
+      const name = rm.roomNumber || rm.name || rm.id;
+      if (!name) continue;
+      map.set(name, { name, id: rm.id, block: rm.block || '', capacity: Number(rm.capacity) || FIXED_MAX_BENCHES[name.toUpperCase()] || 40 });
+    }
+    for (const g of FIXED_ROOM_PRESETS) {
+      for (const r of g.rooms) {
+        if (!map.has(r.name)) map.set(r.name, { name: r.name, id: r.name, block: g.block, capacity: r.capacity });
+      }
+    }
+    return [...map.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
+  }, [allRooms]);
+
   const rows = useMemo(() => {
+    if (selectedDataset) {
+      const targets = roomsSelected.length > 0
+        ? roomList.filter((r) => roomsSelected.includes(r.name))
+        : roomList;
+      const byRoom = buildDatasetRows(selectedDataset.students, targets, 2, className);
+      return [...byRoom.values()].flat();
+    }
     if (!arrangement) return [];
     return buildRows(arrangement, {
       rooms: roomsSelected.length > 0 ? roomsSelected : undefined,
       className: className || undefined,
     });
-  }, [arrangement, roomsSelected, className]);
+  }, [arrangement, selectedDataset, roomList, roomsSelected, className]);
 
   const rooms = useMemo(() => {
     const map = new Map<string, { roomName: string; students: Row[] }>();
@@ -274,17 +307,20 @@ export function DoorCopyPage() {
   }
 
   async function handleDownloadCombined() {
-    if (!arrangement || scope.length === 0) {
-      notify.error('No seating arrangement found for this exam');
+    const combinedRows = selectedDataset
+      ? [...buildDatasetRows(selectedDataset.students, roomList, 2, className).values()].flat()
+      : scope;
+    if (combinedRows.length === 0) {
+      notify.error('No students found for combined door copy');
       return;
     }
     setBusy(true);
     try {
       if (hasMappedUpload && selectedTemplate?.sourceFormat === 'xlsx') {
-        const roomNames = [...new Set(scope.map((r) => r.room).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
+        const roomNames = [...new Set(combinedRows.map((r) => r.room).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
         const zip = new PizZip();
         for (const room of roomNames) {
-          const roomRows = scope.filter((r) => r.room === room);
+          const roomRows = combinedRows.filter((r) => r.room === room);
           const blob = await replaceAcademicYearInXlsxBlob(await fillXlsxTemplate(
             base64ToArrayBuffer(selectedTemplate.sourceFileData || ''),
             roomRows,
@@ -295,7 +331,7 @@ export function DoorCopyPage() {
         }
         downloadBlob(new Blob([zip.generate({ type: 'blob' })], { type: 'application/zip' }), 'Door Copies Combined.zip');
       } else {
-        const blob = await buildDoorCopyWorkbook(scope, { ...meta, rows: scope });
+        const blob = await buildDoorCopyWorkbook(combinedRows, { ...meta, rows: combinedRows });
         downloadBlob(blob, 'Door Copy Combined.xlsx');
       }
       notify.success('Combined door copy downloaded');
@@ -338,6 +374,12 @@ export function DoorCopyPage() {
               value={templateId}
               onChange={(e) => setTemplateId(e.target.value)}
               options={[{ value: '', label: 'Built-in Door Copy format' }, ...templates.map((t) => ({ value: t.id, label: t.name || t.sourceFileName || t.id }))]}
+            />
+            <Select
+              label="Student Database"
+              value={datasetKey}
+              onChange={(e) => setDatasetKey(e.target.value)}
+              options={[{ value: '', label: 'Seating arrangement (default)' }, ...datasetOptions.map((d) => ({ value: d.key, label: d.label }))]}
             />
             <div>
               <label className="mb-1 block text-sm font-medium text-slate-700">Rooms</label>

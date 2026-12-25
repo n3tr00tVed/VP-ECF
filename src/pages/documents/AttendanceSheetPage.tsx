@@ -21,7 +21,7 @@ import { buildAttendanceSheetGroupsWorkbook, type AttendanceCellSizes } from '@/
 import { replaceAcademicYearInXlsxBlob } from '@/services/documents/workbookYear';
 import { fillXlsxTemplate } from '@/services/documents/xlsx';
 import { generateDocument } from '@/services/documents/engine';
-import { buildDatasetRows, listDatasetOptions, type DatasetOption } from '@/services/documents/studentDatasetRows';
+import { buildDatasetRows, listDatasetOptions, listAllDatasetClassNames, type DatasetOption } from '@/services/documents/studentDatasetRows';
 import { FIXED_MAX_BENCHES, FIXED_ROOM_PRESETS } from '@/services/rooms/presets';
 import { getLatestArrangement } from '@/services/repositories/seating';
 import { listRooms } from '@/services/repositories/rooms';
@@ -242,6 +242,7 @@ export function AttendanceSheetPage() {
   const templateState = useAsync(() => listActiveTemplates('attendance_sheet'), []);
   const roomsState = useAsync(() => listRooms(), []);
   const datasetState = useAsync(() => listDatasetOptions(), []);
+  const allDatasetClassesState = useAsync(() => listAllDatasetClassNames(), []);
   const facultyState = useAsync(() => listSupervisionDatasets(), []);
   const templates = useMemo(() => templateState.data ?? [], [templateState.data]);
   const savedRooms = useMemo(() => roomsState.data ?? [], [roomsState.data]);
@@ -326,12 +327,13 @@ export function AttendanceSheetPage() {
 
   const scope = useMemo(() => arrangement ? buildRows(arrangement) : [], [arrangement]);
   const classOptions = useMemo(() => {
-    const names = new Set<string>(scope.map((r) => r.className).filter(Boolean));
-    if (selectedDataset) {
-      for (const st of selectedDataset.students) if (st.className) names.add(st.className);
-    }
+    const names = new Set<string>([
+      ...scope.map((r) => r.className).filter(Boolean),
+      ...(allDatasetClassesState.data ?? []),
+    ]);
+    if (selectedDataset) for (const st of selectedDataset.students) if (st.className) names.add(st.className);
     return [...names].sort().map((v) => ({ value: v, label: v }));
-  }, [scope, selectedDataset]);
+  }, [scope, selectedDataset, allDatasetClassesState.data]);
 
   const chosenRooms = useMemo(() => {
     const map = new Map<string, { name: string; id: string; block: string; capacity: number }>();

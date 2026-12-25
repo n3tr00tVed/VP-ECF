@@ -163,3 +163,9 @@ export function buildDatasetRows(
   }
   return result;
 }
+
+/** Every class name found across all uploaded/imported student databases. */
+export async function listAllDatasetClassNames(): Promise<string[]> {
+  const options = await listDatasetOptions();
+  return [...new Set(options.flatMap((o) => o.students.map((s) => s.className).filter(Boolean)))].sort();
+}
