@@ -86,7 +86,18 @@ export function GateCopyPage() {
   const [resolvedCount, setResolvedCount] = useState(0);
   const [previewNote, setPreviewNote] = useState('');
 
-  function updateDraft(patch: Partial<GateCopyConfig>) { setDraft((prev) => ({ ...prev, ...patch })); }
+  function updateDraft(patch: Partial<GateCopyConfig>) {
+    setDraft((prev) => {
+      const next = { ...prev, ...patch };
+      // If scope changes, clear auto/manual table rows so they regenerate from new scope.
+      const scopeKeys: (keyof GateCopyConfig)[] = ['department', 'blocks', 'rooms', 'studentsPerBench', 'studentDatasetTemplateId', 'term'];
+      const scopeChanged = scopeKeys.some((k) => k in patch);
+      if (scopeChanged && !('dataRows' in patch)) {
+        next.dataRows = dataRowsFor(prev).map((r) => ({ ...r, tableRows: [] }));
+      }
+      return next;
+    });
+  }
 
   async function refresh(selectId?: string) {
     setLoading(true);
@@ -160,6 +171,28 @@ export function GateCopyPage() {
         const parts = [draft.department, ...(draft.blocks ?? []), ...(((draft as any).rooms) ?? [])].filter(Boolean);
         setPreviewNote(`No students match the selected filters${parts.length ? ` (${parts.join(', ')})` : ''}.`);
       } else setPreviewNote(`${totalResolved} student row(s) matched. Preview updates with your selections.`);
+
+      // Auto-fill table rows from resolved data when section has no manual rows yet.
+      if (sections.length > 0) {
+        let changed = false;
+        const nextRows = dataRowsFor(draft).map((dr) => {
+          if (dr.tableRows && dr.tableRows.length > 0) return dr;
+          const sec = sections.find((s) => s.key === dr.id);
+          if (!sec || sec.rows.length === 0) return dr;
+          changed = true;
+          return {
+            ...dr,
+            tableRows: sec.rows.map((r: any) => ({
+              id: newId(),
+              blockNo: r.room || '',
+              courseYear: r.className || '',
+              seatNo: r.seatRange || '',
+              total: String(r.total ?? ''),
+            })),
+          };
+        });
+        if (changed) setDraft((prev) => ({ ...prev, dataRows: nextRows }));
+      }
     })();
     return () => { active = false; };
   }, [arrangement, draft, allRooms, exam?.name, exam?.date, exam?.startTime, exam?.endTime, exam?.id]);
@@ -461,7 +494,7 @@ export function GateCopyPage() {
                           </label>
                           <label className="block">
                             <span className="mb-1 block text-xs font-medium text-slate-600">Course &amp; Year (any / combined)</span>
-                            <input className="app-input !py-1.5" value={row.courseYear || ''} onChange={(e) => updateRow({ courseYear: e.target.value })} placeholder="e.g. IF3K-A/B" />
+                            <input className="app-input !py-1.5" value={row.courseYear || ''} onChange={(e) => updateRow({ courseYear: e.target.value, tableRows: [] })} placeholder="e.g. IF3K-A/B" />
                           </label>
                         </div>
 
