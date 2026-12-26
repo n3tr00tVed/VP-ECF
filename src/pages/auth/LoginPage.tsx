@@ -122,7 +122,7 @@ function BrandBlock({ institutionName }: { institutionName: string }) {
       </h1>
       <p className="mt-2 flex items-center gap-2.5 text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500">
         <span className="h-px w-6 rounded-full bg-slate-300" aria-hidden="true" />
-        Examination Cell Management
+        Exam Cell Flow
         <span className="h-px w-6 rounded-full bg-slate-300" aria-hidden="true" />
       </p>
     </div>
