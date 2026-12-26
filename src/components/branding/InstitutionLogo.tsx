@@ -61,7 +61,7 @@ export function InstitutionLogo({
         src={customLogo}
         alt={decorative ? '' : `${institutionDisplayName(name)} logo`}
         aria-hidden={decorative || undefined}
-        className={cn(classes.image, 'bg-transparent')}
+        className={cn(classes.image, 'mx-auto block bg-transparent')}
         loading="lazy"
         decoding="async"
       />
@@ -73,7 +73,7 @@ export function InstitutionLogo({
       src={vpLogo}
       alt={decorative ? '' : 'VP logo'}
       aria-hidden={decorative || undefined}
-      className={cn(classes.vp, 'bg-transparent')}
+      className={cn(classes.vp, 'mx-auto block bg-transparent')}
       loading="lazy"
       decoding="async"
     />
