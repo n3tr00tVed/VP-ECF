@@ -81,7 +81,17 @@ export async function saveDocument(draft: DocumentDraft): Promise<GeneratedDocum
 }
 
 export async function deleteDocument(id: string): Promise<void> {
+  const existing = await getById(STORES.DOCUMENTS, id);
   await deleteRecord(STORES.DOCUMENTS, id);
+  const storagePath = (existing as any)?.storagePath;
+  if (storagePath) {
+    try {
+      const { deleteFileFromStorage } = await import('@/services/fileStorage');
+      await deleteFileFromStorage(storagePath);
+    } catch (err) {
+      console.warn('[documents] Failed to delete storage blob:', err);
+    }
+  }
 }
 
 /**

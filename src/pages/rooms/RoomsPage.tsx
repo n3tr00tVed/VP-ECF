@@ -30,6 +30,7 @@ import { useDebouncedValue } from '@/hooks/useUi';
 import { useAuthStore } from '@/stores/useAuthStore';
 import { useSettingsStore } from '@/stores/useSettingsStore';
 import { notify } from '@/stores/useUIStore';
+import { logAudit } from '@/services/audit';
 
 
 
@@ -149,6 +150,7 @@ function buildRoomDraft(form: RoomFormState): RoomDraft {
  * capacity in sync and surfaces any mismatch before a seating run is attempted.
  */
 export function RoomsPage() {
+  const userId = useAuthStore((state) => state.user?.id ?? 'system');
   const canManage = useAuthStore(state => state.can('rooms.manage'));
 
   const blocksState = useAsync<Block[]>(() => listBlocks(), []);
@@ -329,6 +331,7 @@ export function RoomsPage() {
     try {
       for (const b of blocks) {
         await deleteBlock(b.id);
+        await logAudit({ userId, action: 'delete', entityType: 'block', entityId: b.id, metadata: { name: b.name } });
       }
       notify.success('All blocks deleted', `${blocks.length} block(s) removed.`);
       blocksState.reload();
@@ -384,6 +387,7 @@ export function RoomsPage() {
     setDeleting(true);
     try {
       await deleteBlock(pendingBlock.id);
+      await logAudit({ userId, action: 'delete', entityType: 'block', entityId: pendingBlock.id, metadata: { name: pendingBlock.name } });
       notify.success('Block deleted', pendingBlock.name);
       setPendingBlock(null);
       blocksState.reload();
@@ -456,9 +460,11 @@ export function RoomsPage() {
       const draft = buildRoomDraft(roomForm);
       if (roomForm.id) {
         await updateRoom(roomForm.id, draft);
+        await logAudit({ userId, action: 'update', entityType: 'room', entityId: roomForm.id, metadata: { block: draft.block, roomNumber: draft.roomNumber } });
         notify.success('Room updated', `${draft.block} · ${draft.roomNumber} ${draft.name}`);
       } else {
-        await createRoom(draft);
+        const created = await createRoom(draft);
+        await logAudit({ userId, action: 'create', entityType: 'room', entityId: created.id, metadata: { block: draft.block, roomNumber: draft.roomNumber } });
         notify.success('Room created', `${draft.block} · ${draft.roomNumber} ${draft.name}`);
       }
       setRoomModalOpen(false);
