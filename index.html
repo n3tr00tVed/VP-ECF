@@ -33,13 +33,13 @@
     <link rel="apple-touch-icon" href="/vp_logo.png" />
     <link rel="manifest" href="/site.webmanifest" />
     <!-- Anti-clickjacking (GitHub Pages cannot set X-Frame-Options/CSP headers). -->
-    <style id="anti-clickjack">body{display:none !important;}</style>
     <script>
-      if (self === top) {
-        var antiClickjack = document.getElementById('anti-clickjack');
-        if (antiClickjack && antiClickjack.parentNode) antiClickjack.parentNode.removeChild(antiClickjack);
-      } else {
-        try { top.location = self.location; } catch (e) { /* sandboxed frame: keep hidden */ }
+      if (self !== top) {
+        try {
+          top.location = self.location;
+        } catch (e) {
+          document.documentElement.style.display = 'none';
+        }
       }
     </script>
   </head>
