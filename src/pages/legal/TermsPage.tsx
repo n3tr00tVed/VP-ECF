@@ -5,7 +5,7 @@ import { useSettingsStore } from '@/stores/useSettingsStore';
 import { useDocumentTitle } from '@/hooks/useDocumentTitle';
 import { institutionDisplayName } from '@/utils/institution';
 
-const LAST_UPDATED = '14 December 2026';
+const LAST_UPDATED = '29 December 2026';
 
 interface TermSection {
   title: string;
@@ -24,11 +24,12 @@ const SECTIONS: TermSection[] = [
   {
     title: '2. Accounts and access',
     paragraphs: [
-      'Access is limited to authorised staff of the institution operating the workspace. Each account requires an email address and a mobile number, and is protected by a password plus mandatory authenticator-app (TOTP) two-factor authentication.',
+      'Access is limited to authorised staff of the institution operating the workspace. Each account requires an approved email address (Gmail or Outlook/Hotmail/Live) and a mobile number, and is protected by a password plus authenticator-app (TOTP) two-factor authentication where enabled.',
     ],
     bullets: [
       'You are responsible for keeping your credentials, authenticator secret and backup codes confidential, and for all activity under your account.',
       'Administrators are responsible for creating accounts with the correct roles, prompt deactivation of departed staff, and periodic review of access.',
+      'Role-based access applies: administrators can manage workspace modules; staff access is limited to viewing final generated documents/outputs as permitted by the system.',
       'Repeated failed sign-in or code attempts temporarily lock the account. Sharing administrator credentials is prohibited.',
     ],
   },

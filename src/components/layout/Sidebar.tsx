@@ -20,28 +20,31 @@ import { InstitutionLogo } from '@/components/branding/InstitutionLogo';
 import { cn } from '@/utils/cn';
 import { useUIStore } from '@/stores/useUIStore';
 import { useAuthStore } from '@/stores/useAuthStore';
+import type { Permission } from '@/services/security/auth';
+
 interface NavItem {
   to: string;
   label: string;
   icon: ReactNode;
+  permission?: Permission;
 }
 
 const PRIMARY: NavItem[] = [
-  { to: '/gate-copy', label: 'Seating Chart/Gate Copy', icon: <ShieldCheck className="h-5 w-5" /> },
-  { to: '/door-copy', label: 'Door Copy', icon: <DoorOpen className="h-5 w-5" /> },
-  { to: '/attendance', label: 'Attendance Sheet', icon: <CalendarCheck className="h-5 w-5" /> },
-  { to: '/supervision', label: 'Supervision', icon: <ClipboardList className="h-5 w-5" /> },
-  { to: '/timetable', label: 'Timetable', icon: <CalendarDays className="h-5 w-5" /> },
+  { to: '/gate-copy', label: 'Seating Chart/Gate Copy', icon: <ShieldCheck className="h-5 w-5" />, permission: 'documents.generate' },
+  { to: '/door-copy', label: 'Door Copy', icon: <DoorOpen className="h-5 w-5" />, permission: 'documents.generate' },
+  { to: '/attendance', label: 'Attendance Sheet', icon: <CalendarCheck className="h-5 w-5" />, permission: 'documents.generate' },
+  { to: '/supervision', label: 'Supervision', icon: <ClipboardList className="h-5 w-5" />, permission: 'supervision.manage' },
+  { to: '/timetable', label: 'Timetable', icon: <CalendarDays className="h-5 w-5" />, permission: 'exams.manage' },
 ];
 
 const MANAGEMENT: NavItem[] = [
-  { to: '/examinations', label: 'Examinations', icon: <GraduationCap className="h-5 w-5" /> },
-  { to: '/rooms', label: 'Blocks & Rooms', icon: <LayoutDashboard className="h-5 w-5" /> },
-  { to: '/students', label: 'Students', icon: <Users className="h-5 w-5" /> },
-  { to: '/q-bank', label: 'Q-Bank', icon: <FileQuestion className="h-5 w-5" /> },
-  { to: '/documents', label: 'Documents', icon: <FileStack className="h-5 w-5" /> },
-  { to: '/templates', label: 'Templates', icon: <LayoutTemplate className="h-5 w-5" /> },
-  { to: '/settings', label: 'Settings', icon: <Settings className="h-5 w-5" /> },
+  { to: '/examinations', label: 'Examinations', icon: <GraduationCap className="h-5 w-5" />, permission: 'exams.manage' },
+  { to: '/rooms', label: 'Blocks & Rooms', icon: <LayoutDashboard className="h-5 w-5" />, permission: 'rooms.manage' },
+  { to: '/students', label: 'Students', icon: <Users className="h-5 w-5" />, permission: 'students.manage' },
+  { to: '/q-bank', label: 'Q-Bank', icon: <FileQuestion className="h-5 w-5" />, permission: 'qbank.manage' },
+  { to: '/documents', label: 'Documents', icon: <FileStack className="h-5 w-5" />, permission: 'documents.view' },
+  { to: '/templates', label: 'Templates', icon: <LayoutTemplate className="h-5 w-5" />, permission: 'templates.manage' },
+  { to: '/settings', label: 'Settings', icon: <Settings className="h-5 w-5" />, permission: 'settings.manage' },
 ];
 
 function NavItemLink({
@@ -156,6 +159,7 @@ export function Sidebar({
   const storedCollapsed = useUIStore(state => state.sidebarCollapsed);
   const collapsed = forceExpanded ? false : storedCollapsed;
   const logout = useAuthStore(state => state.logout);
+  const can = useAuthStore(state => state.can);
   const navigate = useNavigate();
 
   function handleLogout() {
@@ -163,6 +167,9 @@ export function Sidebar({
     onNavigate?.();
     navigate('/welcome', { replace: true });
   }
+
+  const visiblePrimary = PRIMARY.filter((item) => !item.permission || can(item.permission));
+  const visibleManagement = MANAGEMENT.filter((item) => !item.permission || can(item.permission));
 
   return (
     <motion.nav
@@ -196,13 +203,13 @@ export function Sidebar({
           collapsed={collapsed}
           onNavigate={onNavigate}
         />
-        <NavGroup title="Exam day" items={PRIMARY} collapsed={collapsed} onNavigate={onNavigate} />
-        <NavGroup
+        {visiblePrimary.length > 0 && <NavGroup title="Exam day" items={visiblePrimary} collapsed={collapsed} onNavigate={onNavigate} />}
+        {visibleManagement.length > 0 && <NavGroup
           title="Management"
-          items={MANAGEMENT}
+          items={visibleManagement}
           collapsed={collapsed}
           onNavigate={onNavigate}
-        />
+        />}
       </div>
 
       <div className="border-t border-slate-200/80 p-2">

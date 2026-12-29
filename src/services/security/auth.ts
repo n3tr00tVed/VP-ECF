@@ -235,13 +235,13 @@ async function persistUser(input: CreateUserInput, existingId?: string): Promise
       previousSession.user.id !== id &&
       previousSession.refresh_token
     ) {
-      try {
-        await supabase.auth.setSession({
-          access_token: previousSession.access_token,
-          refresh_token: previousSession.refresh_token,
-        });
-      } catch {
-        // Best effort: keep the new session if restoring the old one fails.
+      const { error: restoreError } = await supabase.auth.setSession({
+        access_token: previousSession.access_token,
+        refresh_token: previousSession.refresh_token,
+      });
+      if (restoreError) {
+        await supabase.auth.signOut({ scope: 'local' }).catch(() => undefined);
+        throw new Error('Account was created, but your administrator session could not be restored. Please sign in again.');
       }
     }
   }
@@ -350,16 +350,34 @@ export async function changePassword(
     keySalt = toBase64(randomBytes(16));
     wrappedKey = await wrapWorkspaceKey(dek, newPassword, keySalt);
   }
-  await saveUserRecord({
-    ...user,
-    passwordHash: next.hash,
-    passwordSalt: next.salt,
-    passwordIterations: next.iterations,
-    passwordKdf: next.kdf,
-    keySalt,
-    wrappedKey,
-    updatedAt: nowIso(),
-  });
+
+  const supabase = getSupabase();
+  if (supabase) {
+    const { error } = await supabase.auth.updateUser({ password: newPassword });
+    if (error) {
+      throw new Error(error.message || 'Could not update the sign-in password.');
+    }
+  }
+
+  try {
+    await saveUserRecord({
+      ...user,
+      passwordHash: next.hash,
+      passwordSalt: next.salt,
+      passwordIterations: next.iterations,
+      passwordKdf: next.kdf,
+      keySalt,
+      wrappedKey,
+      updatedAt: nowIso(),
+    });
+  } catch (error) {
+    // Best-effort rollback: keep Supabase Auth password aligned with the
+    // stored wrapped key when the local/profile save fails.
+    if (supabase) {
+      await supabase.auth.updateUser({ password: currentPassword }).catch(() => undefined);
+    }
+    throw error;
+  }
 }
 
 function registerFailure(username: string): AttemptRecord {
@@ -628,7 +646,11 @@ export async function verifySecondFactor(
   }
 
   const user = await loadUserById(userId);
-  if (!user?.totpSecret) {
+  if (!user || !user.isActive) {
+    registerOtpFailure(userId);
+    return { ok: false, message: 'That code is not valid.' };
+  }
+  if (!user.totpSecret) {
     registerOtpFailure(userId);
     return { ok: false, message: 'That code is not valid.' };
   }
@@ -698,7 +720,7 @@ export async function confirmTotpSetup(
     throw new Error('That code is not valid. Check your authenticator app and try again.');
   }
   const user = await loadUserById(userId);
-  if (!user) throw new Error('User not found.');
+  if (!user || !user.isActive) throw new Error('User not found.');
   const hashed = await Promise.all(backupCodes.map(code => sha512Hex(code.toUpperCase())));
   await saveUserRecord({
     ...user,
@@ -738,9 +760,25 @@ export async function recordLogin(userId: string): Promise<void> {
   await saveUserRecord({ ...user, lastLoginAt: nowIso() });
 }
 
+async function assertNotLastActiveAdmin(userId: string, next: { isActive?: boolean; role?: UserRole }): Promise<void> {
+  const users = await listUsers();
+  const target = users.find((u) => u.id === userId);
+  if (!target) return;
+  const activeAdmins = users.filter((u) => u.isActive && u.role === 'admin');
+  const removesAdmin =
+    target.role === 'admin' &&
+    target.isActive &&
+    ((next.isActive === false) || (next.role !== undefined && next.role !== 'admin'));
+  if (removesAdmin && activeAdmins.length <= 1) {
+    throw new Error('Cannot remove or deactivate the last active administrator.');
+  }
+}
+
 export async function setUserActive(userId: string, isActive: boolean): Promise<void> {
   const user = await loadUserById(userId);
   if (!user) return;
+  if (user.isActive === isActive) return;
+  await assertNotLastActiveAdmin(userId, { isActive });
   await saveUserRecord({ ...user, isActive, updatedAt: nowIso() });
 }
 
@@ -750,6 +788,9 @@ export async function updateUserAccount(
 ): Promise<User> {
   const user = await loadUserById(userId);
   if (!user) throw new Error('User not found.');
+  if (patch.role !== undefined && patch.role !== user.role) {
+    await assertNotLastActiveAdmin(userId, { role: patch.role });
+  }
   const next: User = {
     ...user,
     displayName: patch.displayName?.trim() ? patch.displayName.trim() : user.displayName,
@@ -795,6 +836,7 @@ export type Permission =
   | 'seating.manage'
   | 'supervision.manage'
   | 'documents.generate'
+  | 'documents.view'
   | 'templates.manage'
   | 'settings.manage'
   | 'users.manage'
@@ -809,20 +851,14 @@ const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'seating.manage',
     'supervision.manage',
     'documents.generate',
+    'documents.view',
     'templates.manage',
     'settings.manage',
     'users.manage',
     'audit.view',
   ],
   staff: [
-    'students.manage',
-    'qbank.manage',
-    'exams.manage',
-    'rooms.manage',
-    'seating.manage',
-    'supervision.manage',
-    'documents.generate',
-    'templates.manage',
+    'documents.view',
   ],
 };
 

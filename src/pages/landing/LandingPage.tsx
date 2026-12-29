@@ -154,7 +154,7 @@ const DOCUMENTS: { icon: LucideIcon; title: string; body: string; formats: strin
 ];
 
 const SECURITY_POINTS = [
-  'Workspace access is protected by sign-in and role-based permissions (Administrator / Staff).',
+  'Workspace access is protected by sign-in and role-based permissions. Administrators manage workspace modules; staff can view final generated documents.',
   'Two-factor authentication (TOTP) is supported, with backup/recovery options.',
   'Uploads are validated (file type/size checks) before processing.',
   'Workspace records/files are designed for encrypted storage and Supabase-ready production integration.',
@@ -171,7 +171,7 @@ const FAQS = [
   {
     question: 'Does it support multiple users and roles?',
     answer:
-      'Yes. The workspace supports multiple user accounts with role-based permissions (Administrator and Staff).',
+      'Yes. The workspace supports multiple user accounts with role-based permissions. Administrators manage modules, while staff can view final generated documents.',
   },
   {
     question: 'Can I use my own formats/templates?',

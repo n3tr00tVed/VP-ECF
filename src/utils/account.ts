@@ -1,29 +1,27 @@
 /**
  * Account identity validation.
  *
- * Account email addresses are intentionally restricted to Gmail, Yahoo and
- * Outlook. This blocks temporary/disposable mailbox providers and any domain
- * that is not explicitly approved. Add a domain only after deciding it is a
- * provider the institution wants to accept.
+ * Account email addresses are intentionally restricted to Gmail and Outlook
+ * (including Hotmail/Live). This blocks temporary/disposable mailbox providers
+ * and any domain that is not explicitly approved.
  */
 
 const ALLOWED_EMAIL_DOMAINS = new Set([
   'gmail.com',
   'googlemail.com',
-  'yahoo.com',
-  'yahoo.co.in',
-  'yahoo.co.uk',
-  'yahoo.in',
   'outlook.com',
   'outlook.in',
+  'hotmail.com',
+  'live.com',
+  'msn.com',
 ]);
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const EMAIL_POLICY_HINT = 'Use a Gmail, Yahoo or Outlook email address.';
+export const EMAIL_POLICY_HINT = 'Use a Gmail or Outlook email address.';
 
 export const EMAIL_POLICY_ERROR =
-  'Use a Gmail, Yahoo or Outlook email address. Other providers, academic domains and temporary/disposable email services are not accepted.';
+  'Use a Gmail or Outlook email address (including Hotmail/Live). Other providers, academic domains and temporary/disposable email services are not accepted.';
 
 export const MOBILE_POLICY_HINT =
   'Include the country code when outside India. Spaces, hyphens and brackets are ignored.';

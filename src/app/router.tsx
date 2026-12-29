@@ -8,6 +8,7 @@ import { RegisterPage } from '@/pages/auth/RegisterPage';
 import { LandingPage } from '@/pages/landing/LandingPage';
 import { TermsPage } from '@/pages/legal/TermsPage';
 import { NotFoundPage } from '@/pages/NotFoundPage';
+import { AuthCallbackPage } from '@/pages/auth/AuthCallbackPage';
 import { LoadingBlock } from '@/components/ui/Feedback';
 
 function withSuspense(element: JSX.Element) {
@@ -89,6 +90,7 @@ export const router = createBrowserRouter(
     { path: '/register', element: <RegisterPage /> },
     { path: '/verify-otp', element: withSuspense(<VerifyOtpPage />) },
     { path: '/enroll-2fa', element: withSuspense(<EnrollTotpPage />) },
+    { path: '/auth/callback', element: <AuthCallbackPage /> },
     { path: '/404', element: <NotFoundPage /> },
     {
       path: '/',
@@ -166,7 +168,7 @@ export const router = createBrowserRouter(
         {
           path: 'documents',
           element: (
-            <RequirePermission permission="documents.generate">
+            <RequirePermission permission="documents.view">
               <DocumentsPage />
             </RequirePermission>
           ),
