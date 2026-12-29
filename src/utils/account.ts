@@ -14,14 +14,15 @@ const ALLOWED_EMAIL_DOMAINS = new Set([
   'hotmail.com',
   'live.com',
   'msn.com',
+  'vpt.edu.in',
 ]);
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-export const EMAIL_POLICY_HINT = 'Use a Gmail or Outlook email address.';
+export const EMAIL_POLICY_HINT = 'Use a Gmail, Outlook, or vpt.edu.in email address.';
 
 export const EMAIL_POLICY_ERROR =
-  'Use a Gmail or Outlook email address (including Hotmail/Live). Other providers, academic domains and temporary/disposable email services are not accepted.';
+  'Use a Gmail, Outlook (including Hotmail/Live), or vpt.edu.in email address. Other providers and temporary/disposable email services are not accepted.';
 
 export const MOBILE_POLICY_HINT =
   'Include the country code when outside India. Spaces, hyphens and brackets are ignored.';
